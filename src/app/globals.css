@@ -1,0 +1,344 @@
+/* Supplements the Webflow CSS - no conflicting overrides */
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+*[tabindex]:focus-visible,
+input[type="file"]:focus-visible {
+  outline: 0.125rem solid #4d65ff;
+  outline-offset: 0.125rem;
+}
+
+.inherit-color * {
+  color: inherit;
+}
+
+.w-richtext > :not(div):first-child,
+.w-richtext > div:first-child > :first-child {
+  margin-top: 0 !important;
+}
+
+.w-richtext > :last-child,
+.w-richtext ol li:last-child,
+.w-richtext ul li:last-child {
+  margin-bottom: 0 !important;
+}
+
+.container-medium,
+.container-small,
+.container-large {
+  margin-right: auto !important;
+  margin-left: auto !important;
+}
+
+/* ===================== */
+/* Hero underlines       */
+/* ===================== */
+
+.hero_w-line {
+  position: relative;
+}
+
+.hero_w-line:before {
+  content: "";
+  position: absolute;
+  bottom: -50px;
+  left: 0;
+  width: 100%;
+  height: 60px;
+  background-image: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69086aa4a61f52dd3eeb01ee_hero%20line.svg");
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.w_line {
+  position: relative;
+}
+
+.w_line:before {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  left: 0;
+  width: 100%;
+  height: 15px;
+  background-image: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69086c2314abba328ba86e56_line%202.svg");
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+/* ===================== */
+/* Scroll More spin      */
+/* ===================== */
+
+/* Scroll text - no rotation animation (static on live site) */
+
+/* ===================== */
+/* Decorative Elements   */
+/* ===================== */
+
+/* Decorative SVG elements - hidden as they are not visible on the live site */
+.stats_ele {
+  display: none;
+}
+
+/* Small decorative accents on stat cards (snowflake shapes) */
+.stat_ele-1 {
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Background decoratives in other sections */
+.more_el,
+.more-el,
+.footer_ele {
+  pointer-events: none;
+}
+
+/* Solution cards need relative positioning for stat_ele-1 */
+.solution_card {
+  position: relative;
+  overflow: visible;
+}
+
+/* ===================== */
+/* Button Hover Effects  */
+/* ===================== */
+
+.button {
+  cursor: pointer;
+}
+
+.btn_overlay {
+  position: absolute;
+  inset: 0;
+  background-color: #0b0b0b;
+  transform: translateY(100%);
+  transition: transform 0.35s ease;
+  z-index: 0;
+}
+
+.button:hover .btn_overlay {
+  transform: translateY(0%);
+}
+
+.btn_text,
+.button .embed_icon {
+  position: relative;
+  z-index: 1;
+}
+
+.button.is-secondary .btn_overlay {
+  background-color: #e44833;
+}
+
+.button.is-secondary.is-white .btn_overlay {
+  background-color: #f0f0f0;
+}
+
+/* ===================== */
+/* FAQ Interactions       */
+/* ===================== */
+
+.faq_toggle {
+  cursor: pointer;
+}
+
+.faq_contents {
+  overflow: hidden;
+  transition: height 0.3s ease;
+}
+
+.faq_plus,
+.faq_minus {
+  transition: opacity 0.3s ease;
+}
+
+.faq--open .faq_plus {
+  opacity: 0 !important;
+}
+
+.faq--open .faq_minus {
+  opacity: 1 !important;
+}
+
+details.faq summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+details.faq[open] .faq_plus {
+  display: none;
+}
+
+details.faq[open] .faq_minus {
+  display: block !important;
+}
+
+/* ===================== */
+/* Marquee Animation     */
+/* ===================== */
+
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+
+.marquee {
+  overflow: hidden;
+  display: flex;
+}
+
+.marquee_mover {
+  animation: marquee 20s linear infinite;
+  display: flex;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.m_item {
+  flex-shrink: 0;
+}
+
+/* Marquee icons - ensure proper display */
+.marquee_icon {
+  display: inline-block;
+}
+
+/* ===================== */
+/* Scroll Animations     */
+/* ===================== */
+
+.more_details-container {
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.more_banner {
+  transition: transform 0.3s ease;
+}
+
+.solution_card {
+  transition: transform 0.6s ease;
+}
+
+/* ===================== */
+/* Swiper / Testimonials */
+/* ===================== */
+
+#testimonials {
+  overflow: visible;
+}
+
+.testimonial_pagination .swiper-pagination-bullet {
+  background-color: #0b0b0b;
+  width: 8px;
+  height: 8px;
+  border-radius: 20px;
+  opacity: 0.2;
+  transition: all ease 0.5s;
+}
+
+.testimonial_pagination
+  .swiper-pagination-bullet.swiper-pagination-bullet-active {
+  width: 25px;
+  opacity: 1;
+}
+
+.counter {
+  display: inline;
+}
+
+/* ===================== */
+/* Card Hovers           */
+/* ===================== */
+
+.flags_card {
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.flags_card:hover {
+  transform: translateY(-5px);
+}
+
+.custom_flag-link {
+  cursor: pointer;
+}
+
+.custom_flag-link:hover .custom_flag-card {
+  opacity: 1 !important;
+}
+
+.custom_flag-link:hover .custom_flag-icon {
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotateZ(0deg) !important;
+}
+
+/* ===================== */
+/* Link Hover States     */
+/* ===================== */
+
+a {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.social_link:hover,
+.nav_social-link:hover,
+.nav_contact-link:hover {
+  opacity: 0.7;
+}
+
+.footer_link {
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.footer_link:hover {
+  opacity: 0.7;
+}
+
+/* ===================== */
+/* Responsive Visibility */
+/* ===================== */
+
+.hide {
+  display: none !important;
+}
+
+@media screen and (max-width: 991px) {
+  .hide,
+  .hide-tablet {
+    display: none !important;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .hide-mobile-landscape {
+    display: none !important;
+  }
+}
+
+@media screen and (max-width: 479px) {
+  .hide-mobile {
+    display: none !important;
+  }
+}
+
+/* ===================== */
+/* Nav link display fix  */
+/* ===================== */
+
+/* Webflow nav links need block display inside the menu */
+.nav_link.w-nav-link {
+  display: block;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
