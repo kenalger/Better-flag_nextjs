@@ -6,24 +6,29 @@ import { usePathname } from "next/navigation";
 
 export default function Navigation() {
   const pathname = usePathname();
-  const isHome = pathname === "/";
+  // Routes that start the navbar transparent and fade to solid on scroll —
+  // currently the landing page and any individual resource article (which
+  // sits under a full-bleed hero image).
+  const transparentAtTop =
+    pathname === "/" ||
+    /^\/resources\/[^/]+$/.test(pathname ?? "");
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    if (!isHome) return;
+    if (!transparentAtTop) return;
     const handleScroll = () => setScrolled(window.scrollY > 50);
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [isHome]);
+  }, [transparentAtTop]);
 
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [menuOpen]);
 
-  const solidNav = !isHome || scrolled || menuOpen;
+  const solidNav = !transparentAtTop || scrolled || menuOpen;
 
   return (
     <div

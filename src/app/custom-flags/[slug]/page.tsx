@@ -5,8 +5,35 @@ import Footer from "@/components/Footer";
 import {
   getCustomFlagBySlug,
   listCustomFlagSlugs,
+  parseDetails,
+  parseFeatureList,
 } from "@/lib/shop";
 import Configurator from "./Configurator";
+
+const FEATURE_ICONS: Record<string, string> = {
+  material:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7a897b509004606623f_div.flex-shrink-0.svg",
+  printing:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7b9e4bc1b67fe0a0d34_div.flex-shrink-0.svg",
+  frame:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7db82b8bfca206a1b9d_div.flex-shrink-0.svg",
+  feel:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7d26010effb729e9914_div.flex-shrink-0.svg",
+  size:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7e3f5a8b61a81e666c0_div.flex-shrink-0.svg",
+  packaging:
+    "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698af7e96a880302d54bb131_div.flex-shrink-0.svg",
+};
+
+const DEFAULT_FEATURE_ICON = FEATURE_ICONS.material;
+
+function featureIcon(label: string): string {
+  const key = label.toLowerCase();
+  for (const [token, url] of Object.entries(FEATURE_ICONS)) {
+    if (key.includes(token)) return url;
+  }
+  return DEFAULT_FEATURE_ICON;
+}
 
 export const revalidate = 300;
 
@@ -92,6 +119,10 @@ export default async function CustomFlagDetail({
   const flag = await getCustomFlagBySlug(slug);
   if (!flag) notFound();
 
+  const features = parseFeatureList(flag.productFeaturesHtml);
+  const details = parseDetails(flag.detailsHtml);
+  const featureHeading = details.heading ?? "Capture Attention, Naturally.";
+  const featureBody = details.body ?? flag.excerpt ?? null;
   const heroImage = flag.bannerUrl ?? flag.mainImageUrls[0] ?? null;
   const galleryImages = [...flag.mainImageUrls, ...flag.moreImageUrls].filter(
     (u, i, a) => a.indexOf(u) === i,
@@ -597,21 +628,33 @@ export default async function CustomFlagDetail({
             <div className="padding-global">
               <div className="product-feature">
                 <div className="product-feature-details">
-                  <div className="text-block-23">
-                    Capture Attention, Naturally.
-                  </div>
-                  {flag.excerpt && (
-                    <div className="text-block-24">{flag.excerpt}</div>
+                  <div className="text-block-23">{featureHeading}</div>
+                  {featureBody && (
+                    <div className="text-block-24">{featureBody}</div>
                   )}
-                  {flag.productFeaturesHtml && (
+                  {features.length > 0 && (
                     <>
                       <div className="text-block-25">Product Features:</div>
-                      <div
-                        className="w-richtext"
-                        dangerouslySetInnerHTML={{
-                          __html: flag.productFeaturesHtml,
-                        }}
-                      />
+                      <div className="product_feature">
+                        {features.map((f, i) => (
+                          <div key={i} className="product_feature-list">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={featureIcon(f.label)}
+                              loading="lazy"
+                              alt=""
+                            />
+                            <div className="text-block-29">
+                              {f.label && (
+                                <strong className="bold-text-6">
+                                  {f.label}:
+                                </strong>
+                              )}{" "}
+                              {f.body}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </>
                   )}
                 </div>
@@ -840,6 +883,11 @@ export default async function CustomFlagDetail({
         .div-block-7 > img,
         .div-block-6 > img {
           max-width: 20px; max-height: 20px;
+        }
+        .product_feature-list > img {
+          width: 32px; height: 32px;
+          flex-shrink: 0;
+          object-fit: contain;
         }
         .image-container { width: 100%; max-width: 580px; height: 700px; }
         .image-wrapper {

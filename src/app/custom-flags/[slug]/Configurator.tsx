@@ -170,5 +170,9 @@ export default function Configurator({
     return () => cleanups.forEach((fn) => fn());
   }, []);
 
-  return <div ref={rootRef}>{children}</div>;
+  return (
+    <div ref={rootRef} style={{ display: "contents" }}>
+      {children}
+    </div>
+  );
 }

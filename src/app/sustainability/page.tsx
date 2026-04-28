@@ -3,6 +3,7 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
+import VsTabs from "./VsTabs";
 
 export default function Sustainability() {
   return (
@@ -444,6 +445,7 @@ export default function Sustainability() {
                   and set a new sustainability standard.
                 </p>
               </div>
+              <VsTabs>
               <div
                 data-current="Tab 1"
                 data-easing="ease-in-out"
@@ -454,21 +456,24 @@ export default function Sustainability() {
                 <div className="vs_tabs-menu w-tab-menu">
                   <a
                     data-w-tab="Tab 1"
+                    href="#"
                     className="vs_tab-link w-inline-block w-tab-link w--current"
+                    style={{ cursor: "pointer" }}
                   >
                     <div>Standard Polyester Flags</div>
-                    <Image
-                      src="/images/BF-CiCLO-Icon_21.svg"
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/6924897b6715c0bbec40c823_Frame%2052.svg"
                       loading="lazy"
                       alt="Better Flags | CiClO Flags | Icon"
                       className="vs_icon"
-                      width={24}
-                      height={24}
                     />
                   </a>
                   <a
                     data-w-tab="Tab 2"
+                    href="#"
                     className="vs_tab-link w-inline-block w-tab-link"
+                    style={{ cursor: "pointer" }}
                   >
                     <div>Better Flags with CiCLO&reg;</div>
                   </a>
@@ -532,10 +537,10 @@ export default function Sustainability() {
                       </div>
                       <div className="vs_banner">
                         <img
-                          src="/images/BF-CiCLO_19.png"
+                          src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/6924881959dd2fe91dfde1bc_Placeholder%20Image.png"
                           loading="lazy"
                           sizes="(max-width: 620px) 100vw, 620px"
-                          srcSet="/images/BF-CiCLO_19-p-500.png 500w, /images/BF-CiCLO_19.png 620w"
+                          srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/6924881959dd2fe91dfde1bc_Placeholder%20Image-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/6924881959dd2fe91dfde1bc_Placeholder%20Image.png 620w"
                           alt="Better Flags | CiClO Flags | Light streaming through a window casts rectangular shadows on a wrinkled gray fabric surface."
                           className="img_full-tablet"
                         />
@@ -549,10 +554,10 @@ export default function Sustainability() {
                     <div className="vs_tab-grid">
                       <div className="vs_banner">
                         <img
-                          src="/images/BF-CiCLO_20.png"
+                          src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69248a03ace011980ef82cdc_Placeholder%20Image%20(4).png"
                           loading="lazy"
                           sizes="100vw"
-                          srcSet="/images/BF-CiCLO_20-p-500.png 500w, /images/BF-CiCLO_20.png 540w"
+                          srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69248a03ace011980ef82cdc_Placeholder%20Image%20(4)-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69248a03ace011980ef82cdc_Placeholder%20Image%20(4).png 540w"
                           alt="Better Flags | CiClO Flags | Blue flag with gold stars waving against a partly cloudy sky."
                           className="img_full-tablet"
                         />
@@ -638,6 +643,7 @@ export default function Sustainability() {
                   </div>
                 </div>
               </div>
+              </VsTabs>
             </div>
           </div>
         </section>

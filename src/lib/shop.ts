@@ -52,6 +52,82 @@ export async function listReadyToBuyProducts(): Promise<ReadyToBuyProduct[]> {
 }
 
 /**
+ * `details_html` from Webflow stores the section heading + description as:
+ *   <p><strong>Capture Attention, Naturally.</strong></p>
+ *   <p>Beach flags offer eye-level visibility...</p>
+ * Split it into a heading and a body paragraph so the page can render them
+ * with the correct typography classes instead of a generic rich-text dump.
+ */
+export function parseDetails(
+  html: string | null,
+): { heading: string | null; body: string | null } {
+  if (!html) return { heading: null, body: null };
+  const stripTags = (s: string) =>
+    s
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/[‍\u200d]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const headingMatch = html.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i);
+  const heading = headingMatch ? stripTags(headingMatch[1]) : null;
+  // Body = HTML with the heading paragraph removed.
+  const withoutHeadingPara = html.replace(
+    /<p[^>]*>\s*<strong[^>]*>[\s\S]*?<\/strong>\s*<\/p>/i,
+    "",
+  );
+  const body = stripTags(withoutHeadingPara) || null;
+  return { heading, body };
+}
+
+/**
+ * Webflow stores per-product feature lists as a single rich-text blob:
+ *   <p><strong>Product Features:</strong></p>
+ *   <ul>
+ *     <li><strong>Material:</strong> Biodegradable polyester...</li>
+ *     <li><strong>Printing:</strong> Sublimation...</li>
+ *     ...
+ *   </ul>
+ * The visual design renders each <li> as a separate row with an icon.
+ * This helper extracts the (label, body) pair per <li>.
+ */
+export function parseFeatureList(
+  html: string | null,
+): { label: string; body: string }[] {
+  if (!html) return [];
+  const stripTags = (s: string) =>
+    s
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/[‍\u200d]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const items: { label: string; body: string }[] = [];
+  const liRegex = /<li[^>]*>([\s\S]*?)<\/li>/gi;
+  for (const m of html.matchAll(liRegex)) {
+    const inner = m[1];
+    const strongMatch = inner.match(
+      /<strong[^>]*>([\s\S]*?)<\/strong>([\s\S]*)/i,
+    );
+    let label = "";
+    let body = "";
+    if (strongMatch) {
+      label = stripTags(strongMatch[1]).replace(/[:：]\s*$/, "");
+      body = stripTags(strongMatch[2]);
+    } else {
+      body = stripTags(inner);
+    }
+    if (label || body) items.push({ label, body });
+  }
+  return items;
+}
+
+/**
  * SKU names from Webflow include the product name and option label
  * (e.g. "Dutch Flag - Better Flags® Sizes: 20 x 30 cm"). On the variant
  * picker we only want the option value ("20 x 30 cm").
@@ -409,5 +485,133 @@ export async function listCustomFlagSlugs(): Promise<string[]> {
   const supabase = createSupabaseServerClient();
   const { data, error } = await supabase.from("custom_flags").select("slug");
   if (error) throw new Error(`listCustomFlagSlugs: ${error.message}`);
+  return (data ?? []).map((r) => r.slug);
+}
+
+// ---------------------------------------------------------------------------
+// Resources
+// ---------------------------------------------------------------------------
+
+export type ResourceListItem = {
+  id: string;
+  name: string;
+  slug: string;
+  excerpt: string | null;
+  thumbnailUrl: string | null;
+  publishedAt: string | null;
+  timeToRead: string | null;
+  categoryName: string | null;
+};
+
+export async function listResources(): Promise<ResourceListItem[]> {
+  const supabase = createSupabaseServerClient();
+  const [resRes, catRes] = await Promise.all([
+    supabase
+      .from("resources")
+      .select(
+        "id, name, slug, excerpt, thumbnail_url, published_at, time_to_read, category_id",
+      )
+      .order("published_at", { ascending: false, nullsFirst: false }),
+    supabase.from("resource_categories").select("id, name, filter_value"),
+  ]);
+  if (resRes.error) throw new Error(`listResources: ${resRes.error.message}`);
+  if (catRes.error)
+    throw new Error(`listResources.categories: ${catRes.error.message}`);
+
+  // Webflow stores generic names ("Category 1") on the row and the
+  // human-readable label on `filter_value` ("Why CiCLO", "Press").
+  const catLabel = new Map<string, string>();
+  for (const c of catRes.data ?? []) {
+    catLabel.set(c.id, c.filter_value?.trim() || c.name);
+  }
+
+  return (resRes.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    excerpt: r.excerpt,
+    thumbnailUrl: r.thumbnail_url,
+    publishedAt: r.published_at,
+    timeToRead: r.time_to_read,
+    categoryName: r.category_id ? (catLabel.get(r.category_id) ?? null) : null,
+  }));
+}
+
+const MONTH_ABBREV = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+export function formatResourceDate(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = MONTH_ABBREV[d.getUTCMonth()];
+  const year = String(d.getUTCFullYear()).slice(-2);
+  return `${day} ${month} ${year}`;
+}
+
+export function formatResourceDateLong(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = MONTH_ABBREV[d.getUTCMonth()];
+  const year = d.getUTCFullYear();
+  return `${day} ${month} ${year}`;
+}
+
+export async function getResourceBySlug(
+  slug: string,
+): Promise<(ResourceListItem & { contentsHtml: string | null }) | null> {
+  const supabase = createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("resources")
+    .select(
+      "id, name, slug, excerpt, thumbnail_url, published_at, time_to_read, contents_html, category_id",
+    )
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`getResourceBySlug: ${error.message}`);
+  if (!data) return null;
+
+  let categoryName: string | null = null;
+  if (data.category_id) {
+    const { data: cat } = await supabase
+      .from("resource_categories")
+      .select("name, filter_value")
+      .eq("id", data.category_id)
+      .maybeSingle();
+    categoryName = cat?.filter_value?.trim() || cat?.name || null;
+  }
+
+  return {
+    id: data.id,
+    name: data.name,
+    slug: data.slug,
+    excerpt: data.excerpt,
+    thumbnailUrl: data.thumbnail_url,
+    publishedAt: data.published_at,
+    timeToRead: data.time_to_read,
+    categoryName,
+    contentsHtml: data.contents_html,
+  };
+}
+
+export async function listResourceSlugs(): Promise<string[]> {
+  const supabase = createSupabaseServerClient();
+  const { data, error } = await supabase.from("resources").select("slug");
+  if (error) throw new Error(`listResourceSlugs: ${error.message}`);
   return (data ?? []).map((r) => r.slug);
 }

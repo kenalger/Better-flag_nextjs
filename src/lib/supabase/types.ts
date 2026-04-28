@@ -282,6 +282,66 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["products"]["Insert"]>;
         Relationships: [];
       };
+      resource_categories: {
+        Row: {
+          created_at: string;
+          filter_value: string | null;
+          id: string;
+          initial_state: string | null;
+          name: string;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          filter_value?: string | null;
+          id?: string;
+          initial_state?: string | null;
+          name: string;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["resource_categories"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      resources: {
+        Row: {
+          category_id: string | null;
+          contents_html: string | null;
+          created_at: string;
+          excerpt: string | null;
+          id: string;
+          name: string;
+          published_at: string | null;
+          seo_description: string | null;
+          slug: string;
+          thumbnail_url: string | null;
+          time_to_read: string | null;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          category_id?: string | null;
+          contents_html?: string | null;
+          created_at?: string;
+          excerpt?: string | null;
+          id?: string;
+          name: string;
+          published_at?: string | null;
+          seo_description?: string | null;
+          slug: string;
+          thumbnail_url?: string | null;
+          time_to_read?: string | null;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["resources"]["Insert"]>;
+        Relationships: [];
+      };
       ready_to_buy_items: {
         Row: {
           created_at: string;

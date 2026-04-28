@@ -1,8 +1,23 @@
 import Image from "next/image";
+import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+import { listResources, formatResourceDate } from "@/lib/shop";
 
-export default function Resources() {
+export const revalidate = 300;
+
+const PRESS_BADGE_STYLE: React.CSSProperties = {
+  backgroundColor: "#FFD700",
+  color: "#FFFFFF",
+  fontWeight: 700,
+};
+
+const categoryStyle = (label: string | null): React.CSSProperties | undefined =>
+  label?.trim().toLowerCase() === "press" ? PRESS_BADGE_STYLE : undefined;
+
+export default async function Resources() {
+  const all = await listResources();
+  const [featured, ...rest] = all;
   return (
     <div className="page-wrapper">
       <div className="global-styles w-embed" />
@@ -268,40 +283,61 @@ export default function Resources() {
           <div className="container-large">
             <div className="padding-global">
               <div className="w-dyn-list">
-                <div role="list" className="w-dyn-items">
-                  <div role="listitem" className="featured_resource w-dyn-item">
-                    <a href="#" className="resouce_card is-featured w-inline-block">
-                      <div className="resource_banner">
-                        <img
-                          src="/images/BF-CiCLO_21.png"
-                          loading="lazy"
-                          alt=""
-                          className="resource_img-thumbnail w-dyn-bind-empty"
-                        />
-                      </div>
-                      <div className="resource_contents is-featured">
-                        <div className="resource_top-details is-featured">
-                          <div className="resource_date-details">
-                            <div className="w-dyn-bind-empty"></div>
-                            <div>&bull;</div>
-                            <div className="w-dyn-bind-empty"></div>
+                {featured ? (
+                  <div role="list" className="w-dyn-items">
+                    <div role="listitem" className="featured_resource w-dyn-item">
+                      <Link
+                        href={`/resources/${featured.slug}`}
+                        className="resouce_card is-featured w-inline-block"
+                      >
+                        <div className="resource_banner">
+                          {featured.thumbnailUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={featured.thumbnailUrl}
+                              loading="lazy"
+                              alt={featured.name}
+                              className="resource_img-thumbnail"
+                            />
+                          )}
+                        </div>
+                        <div className="resource_contents is-featured">
+                          <div className="resource_top-details is-featured">
+                            <div className="resource_date-details">
+                              <div>{formatResourceDate(featured.publishedAt)}</div>
+                              {featured.timeToRead && (
+                                <>
+                                  <div>&bull;</div>
+                                  <div>{featured.timeToRead}</div>
+                                </>
+                              )}
+                            </div>
+                            {featured.categoryName && (
+                              <div
+                                className="resource_category"
+                                style={categoryStyle(featured.categoryName)}
+                              >
+                                {featured.categoryName}
+                              </div>
+                            )}
                           </div>
-                          <div
-                            id="category-1"
-                            className="resource_category w-dyn-bind-empty"
-                          ></div>
+                          <div className="resource_bottom-details">
+                            <h2 className="heading-style-h2">{featured.name}</h2>
+                            {featured.excerpt && (
+                              <p className="text-size-medium">
+                                {featured.excerpt}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <div className="resource_bottom-details">
-                          <h2 className="heading-style-h2 w-dyn-bind-empty"></h2>
-                          <p className="text-size-medium w-dyn-bind-empty"></p>
-                        </div>
-                      </div>
-                    </a>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-                <div className="w-dyn-empty">
-                  <div>No items found.</div>
-                </div>
+                ) : (
+                  <div className="w-dyn-empty">
+                    <div>No items found.</div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -324,46 +360,68 @@ export default function Resources() {
                 </div>
               </div>
               <div className="resouce_collection w-dyn-list">
-                <div
-                  role="list"
-                  className="resource_collection-list w-dyn-items"
-                >
-                  <div role="listitem" className="resource_item w-dyn-item">
-                    <a
-                      href="#"
-                      className="resouce_card is-list w-inline-block"
-                    >
-                      <div className="resource_banner is-list">
-                        <img
-                          src="/images/BF-CiCLO_22.png"
-                          loading="lazy"
-                          alt=""
-                          className="resource_img-thumbnail w-dyn-bind-empty"
-                        />
-                        <div
-                          id="category"
-                          className="resource_category is-list w-dyn-bind-empty"
-                        ></div>
-                      </div>
-                      <div className="resource_contents is-list">
-                        <div className="resource_top-details">
-                          <div className="resource_date-details">
-                            <div className="w-dyn-bind-empty"></div>
-                            <div>&bull;</div>
-                            <div className="w-dyn-bind-empty"></div>
+                {rest.length > 0 ? (
+                  <div
+                    role="list"
+                    className="resource_collection-list w-dyn-items"
+                  >
+                    {rest.map((r) => (
+                      <div
+                        key={r.id}
+                        role="listitem"
+                        className="resource_item w-dyn-item"
+                      >
+                        <Link
+                          href={`/resources/${r.slug}`}
+                          className="resouce_card is-list w-inline-block"
+                        >
+                          <div className="resource_banner is-list">
+                            {r.thumbnailUrl && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={r.thumbnailUrl}
+                                loading="lazy"
+                                alt={r.name}
+                                className="resource_img-thumbnail"
+                              />
+                            )}
+                            {r.categoryName && (
+                              <div
+                                className="resource_category is-list"
+                                style={categoryStyle(r.categoryName)}
+                              >
+                                {r.categoryName}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                        <div className="resource_bottom-details">
-                          <h2 className="heading-style-h3 w-dyn-bind-empty"></h2>
-                          <p className="text-size-normal w-dyn-bind-empty"></p>
-                        </div>
+                          <div className="resource_contents is-list">
+                            <div className="resource_top-details">
+                              <div className="resource_date-details">
+                                <div>{formatResourceDate(r.publishedAt)}</div>
+                                {r.timeToRead && (
+                                  <>
+                                    <div>&bull;</div>
+                                    <div>{r.timeToRead}</div>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <div className="resource_bottom-details">
+                              <h2 className="heading-style-h3">{r.name}</h2>
+                              {r.excerpt && (
+                                <p className="text-size-normal">{r.excerpt}</p>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
                       </div>
-                    </a>
+                    ))}
                   </div>
-                </div>
-                <div className="w-dyn-empty">
-                  <div>No items found.</div>
-                </div>
+                ) : (
+                  <div className="w-dyn-empty">
+                    <div>No items found.</div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

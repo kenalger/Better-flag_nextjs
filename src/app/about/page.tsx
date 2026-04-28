@@ -34,11 +34,11 @@ export default function About() {
                   <div className="hero_component-banner">
                     <img
                       className="hero_img-banner"
-                      src="/images/BF-CiCLO_7.png"
-                      alt="Better Flags | CiClO Flags | Silhouette of a person holding a large flag against a sunset sky with orange and blue hues."
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bda6a2af5d359fe903291_banner.png"
+                      alt="Better Flags | CiClO Flags | Person running with a rainbow pride flag on a city street."
                       sizes="(max-width: 720px) 100vw, 720px"
                       loading="lazy"
-                      srcSet="/images/BF-CiCLO_7-p-500.png 500w, /images/BF-CiCLO_7.png 720w"
+                      srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bda6a2af5d359fe903291_banner-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bda6a2af5d359fe903291_banner.png 720w"
                     />
                   </div>
                 </div>
@@ -169,11 +169,11 @@ export default function About() {
             <div className="custom_50 is-left bg-orange">
               <div className="cta_banner">
                 <img
-                  src="/images/BF-CiCLO_8.png"
+                  src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image.png"
                   loading="lazy"
                   sizes="(max-width: 520px) 100vw, 520px"
-                  srcSet="/images/BF-CiCLO_8-p-500.png 500w, /images/BF-CiCLO_8.png 520w"
-                  alt="Better Flags | CiCLO Flags | Person walking on a city street holding a large rainbow pride flag above their head."
+                  srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image.png 520w"
+                  alt="Better Flags | CiCLO Flags | Dutch flag hanging in low light."
                   className="img_cover"
                 />
               </div>
@@ -249,11 +249,11 @@ export default function About() {
             <div className="custom_50 is-left bg-gray">
               <div className="cta_banner">
                 <img
-                  src="/images/BF-CiCLO_8.png"
+                  src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image.png"
                   loading="lazy"
                   sizes="(max-width: 520px) 100vw, 520px"
-                  srcSet="/images/BF-CiCLO_8-p-500.png 500w, /images/BF-CiCLO_8.png 520w"
-                  alt="Better Flags | CiCLO Flags | Person walking on a city street holding a large rainbow pride flag above their head."
+                  srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691bdc0f7c20d2050a5a6627_Placeholder%20Image.png 520w"
+                  alt="Better Flags | CiCLO Flags | Dutch flag hanging in low light."
                   className="img_cover"
                 />
               </div>
@@ -338,9 +338,9 @@ export default function About() {
                 <div className="green_card first">
                   <div className="img_thumbnail-wrapper">
                     <img
-                      src="/images/BF-CiCLO_9.png"
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8d14d0bca7d16e293f3a_Transparency.png"
                       loading="lazy"
-                      alt="Better Flags | CiClO Flags | Close-up of a vertically hanging flag with blue, white, and red stripes in low light."
+                      alt="Better Flags | CiClO Flags | Close-up of a green leaf showing detailed veins and water droplets on its surface."
                       className="img_thumbnail"
                     />
                   </div>
@@ -358,9 +358,9 @@ export default function About() {
                 <div className="green_card">
                   <div className="img_thumbnail-wrapper">
                     <img
-                      src="/images/BF-CiCLO_10.png"
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e0db48eb0bda170307c_Integrity.png"
                       loading="lazy"
-                      alt="Better Flags | CiClO Flags | Close-up of a green leaf showing detailed veins and water droplets on its surface."
+                      alt="Better Flags | CiClO Flags | Pile of assorted empty plastic bottles and containers in various colors."
                       className="img_thumbnail"
                     />
                   </div>
@@ -376,9 +376,9 @@ export default function About() {
                 <div className="green_card">
                   <div className="img_thumbnail-wrapper">
                     <img
-                      src="/images/BF-CiCLO_11.png"
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e22edb2819ae7929dd2_Honesty.png"
                       loading="lazy"
-                      alt="Better Flags | CiClO Flags | Pile of assorted empty plastic bottles and containers in various colors."
+                      alt="Better Flags | CiClO Flags | Close-up of red and white striped fabric with black seams."
                       className="img_thumbnail"
                     />
                   </div>
@@ -396,9 +396,9 @@ export default function About() {
                 <div className="green_card last">
                   <div className="img_thumbnail-wrapper">
                     <img
-                      src="/images/BF-CiCLO_12.png"
+                      src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e3c1a89b73676a2342e_Impact.png"
                       loading="lazy"
-                      alt="Better Flags | CiClO Flags | Close-up of red and white striped fabric with black seams."
+                      alt="Better Flags | CiClO Flags | Person with a mustard sweater holding a large Canadian flag against a cloudy sky."
                       className="img_thumbnail"
                     />
                   </div>
@@ -425,11 +425,11 @@ export default function About() {
             <div className="custom_50 is-left">
               <div className="cta_banner">
                 <img
-                  src="/images/BF-CiCLO_13.png"
+                  src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e9aad24d253eaf74581_flag.png"
                   loading="lazy"
                   alt="Better Flags | CiCLO Flags | Person with brown hair and a mustard sweater holding a large Canadian flag against a cloudy sky."
                   sizes="100vw"
-                  srcSet="/images/BF-CiCLO_13-p-500.png 500w, /images/BF-CiCLO_13.png 520w"
+                  srcSet="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e9aad24d253eaf74581_flag-p-500.png 500w, https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/691c8e9aad24d253eaf74581_flag.png 520w"
                   className="cta_image"
                 />
               </div>

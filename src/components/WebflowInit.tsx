@@ -32,45 +32,43 @@ export default function WebflowInit() {
       (el as HTMLElement).style.opacity = "1";
     });
 
-    // 2. FAQ dropdown toggle
-    document.querySelectorAll(".faq_toggle").forEach((toggle) => {
-      toggle.addEventListener("click", function (this: HTMLElement) {
-        const faq = this.closest(".faq") as HTMLElement | null;
-        if (!faq) return;
-        const isOpen = faq.classList.contains("faq--open");
+    // 2. FAQ dropdown toggle (event-delegated so it works on FAQs added by
+    //    every route, not just the ones present at app mount)
+    const onFaqClick = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      const toggle = target?.closest<HTMLElement>(".faq_toggle");
+      if (!toggle) return;
+      const faq = toggle.closest<HTMLElement>(".faq");
+      if (!faq) return;
+      const isOpen = faq.classList.contains("faq--open");
 
-        // Close all other FAQs
-        document.querySelectorAll(".faq.faq--open").forEach((openFaq) => {
-          if (openFaq !== faq) {
-            openFaq.classList.remove("faq--open");
-            const content = openFaq.querySelector(".faq_contents") as HTMLElement;
-            if (content) content.style.height = "0px";
-            const plus = openFaq.querySelector(".faq_plus") as HTMLElement;
-            const minus = openFaq.querySelector(".faq_minus") as HTMLElement;
-            if (plus) plus.style.opacity = "1";
-            if (minus) minus.style.opacity = "0";
-          }
-        });
+      const setIcons = (root: HTMLElement, open: boolean) => {
+        const plus = root.querySelector<HTMLElement>(".faq_plus");
+        const minus = root.querySelector<HTMLElement>(".faq_minus");
+        if (plus) plus.style.opacity = open ? "0" : "1";
+        if (minus) minus.style.opacity = open ? "1" : "0";
+      };
 
-        if (isOpen) {
-          faq.classList.remove("faq--open");
-          const content = faq.querySelector(".faq_contents") as HTMLElement;
-          if (content) content.style.height = "0px";
-          const plus = faq.querySelector(".faq_plus") as HTMLElement;
-          const minus = faq.querySelector(".faq_minus") as HTMLElement;
-          if (plus) plus.style.opacity = "1";
-          if (minus) minus.style.opacity = "0";
-        } else {
-          faq.classList.add("faq--open");
-          const content = faq.querySelector(".faq_contents") as HTMLElement;
-          if (content) content.style.height = "auto";
-          const plus = faq.querySelector(".faq_plus") as HTMLElement;
-          const minus = faq.querySelector(".faq_minus") as HTMLElement;
-          if (plus) plus.style.opacity = "0";
-          if (minus) minus.style.opacity = "1";
+      document.querySelectorAll<HTMLElement>(".faq.faq--open").forEach((openFaq) => {
+        if (openFaq === faq) return;
+        openFaq.classList.remove("faq--open");
+        const content = openFaq.querySelector<HTMLElement>(".faq_contents");
+        if (content) {
+          content.classList.remove("w--open");
+          content.style.height = "0px";
         }
+        setIcons(openFaq, false);
       });
-    });
+
+      faq.classList.toggle("faq--open", !isOpen);
+      const content = faq.querySelector<HTMLElement>(".faq_contents");
+      if (content) {
+        content.classList.toggle("w--open", !isOpen);
+        content.style.height = isOpen ? "0px" : "auto";
+      }
+      setIcons(faq, !isOpen);
+    };
+    document.addEventListener("click", onFaqClick);
 
     // 3. Button hover effects
     document.querySelectorAll(".button").forEach((btn) => {
@@ -116,6 +114,7 @@ export default function WebflowInit() {
 
     return () => {
       counterObserver.disconnect();
+      document.removeEventListener("click", onFaqClick);
     };
   }, []);
 

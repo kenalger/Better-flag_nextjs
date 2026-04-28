@@ -34,6 +34,8 @@ const COLLECTIONS = {
   customFlagModels: "69d784ef7d30ee7782b9259e",
   readyToBuy: "693661b442ecf187a2e1316d",
   accessories: "699c5f85cbd66ff535cf3f45",
+  resources: "6925d55efe5d40b0ebaf9652",
+  resourceCategories: "6925d648e2af3b00b611dcb7",
 } as const;
 
 type WebflowItem = {
@@ -176,6 +178,8 @@ async function main() {
     cfModels,
     readyToBuy,
     accessories,
+    resources,
+    resourceCategories,
   ] = await Promise.all([
     listAllItems(COLLECTIONS.categories),
     listAllItems(COLLECTIONS.products),
@@ -187,6 +191,8 @@ async function main() {
     listAllItems(COLLECTIONS.customFlagModels),
     listAllItems(COLLECTIONS.readyToBuy),
     listAllItems(COLLECTIONS.accessories),
+    listAllItems(COLLECTIONS.resources),
+    listAllItems(COLLECTIONS.resourceCategories),
   ]);
 
   console.log(
@@ -197,6 +203,9 @@ async function main() {
   );
   console.log(
     `  readyToBuy=${readyToBuy.length} accessories=${accessories.length}`,
+  );
+  console.log(
+    `  resources=${resources.length} resourceCategories=${resourceCategories.length}`,
   );
 
   console.log("→ upserting base tables…");
@@ -394,6 +403,44 @@ async function main() {
       main_image_urls: imageUrls(cf.fieldData["main-images"]),
       more_image_urls: imageUrls(cf.fieldData["more-images"]),
     })),
+  );
+
+  // ---------------------------------------------------------------------
+  // Resources
+  // ---------------------------------------------------------------------
+  const resourceCatMap = await upsertBy(
+    supabase,
+    "resource_categories",
+    resourceCategories.map((c) => ({
+      webflow_id: c.id,
+      name: str(c.fieldData.name) ?? "Untitled",
+      slug: str(c.fieldData.slug) ?? c.id,
+      filter_value: str(c.fieldData["filter-value"]),
+      initial_state: str(c.fieldData["initial-state"]),
+    })),
+  );
+
+  await upsertBy(
+    supabase,
+    "resources",
+    resources.map((r) => {
+      const dateStr = str(r.fieldData.date);
+      const categoryWebflowId = refId(r.fieldData.category);
+      return {
+        webflow_id: r.id,
+        name: str(r.fieldData.name) ?? "Untitled",
+        slug: str(r.fieldData.slug) ?? r.id,
+        excerpt: str(r.fieldData.excerpt),
+        contents_html: str(r.fieldData.contents),
+        seo_description: str(r.fieldData["seo-description"]),
+        thumbnail_url: imageUrl(r.fieldData.thumbnail),
+        time_to_read: str(r.fieldData["time-to-read"]),
+        published_at: dateStr,
+        category_id: categoryWebflowId
+          ? (resourceCatMap.get(categoryWebflowId) ?? null)
+          : null,
+      };
+    }),
   );
 
   console.log("→ refreshing custom-flag option junctions…");
