@@ -1,5 +1,30 @@
 /* Supplements the Webflow CSS - no conflicting overrides */
 
+/* Hero "scroll more" badge: outer scalloped ring spins clockwise,
+   inner arrow ring spins counter-clockwise. The middle "SCROLL MORE"
+   text stays still. */
+@keyframes bf-spin-cw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes bf-spin-ccw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+.scroll_more .scroll_circle {
+  animation: bf-spin-cw 12s linear infinite;
+  transform-origin: center center;
+}
+.scroll_more .scroll_circle-2 {
+  animation: bf-spin-ccw 8s linear infinite;
+  transform-origin: center center;
+}
+.scroll_more .scroll_text {
+  /* Keep the text mark still — only the rings spin. */
+  animation: none;
+}
+
+
 body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

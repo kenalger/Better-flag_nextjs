@@ -4,37 +4,11 @@ import { useEffect } from "react";
 
 export default function WebflowInit() {
   useEffect(() => {
-    // 1. Immediately remove opacity:0 from all animated elements
-    // (Webflow sets these for its animation engine which we don't have).
-    // Match only exact "0" — substrings like "0.24" must be left alone so
-    // intentional dimming on hover lists keeps working.
-    document.querySelectorAll<HTMLElement>(
-      '[style*="opacity:0"], [style*="opacity: 0"]',
-    ).forEach((htmlEl) => {
-      if (htmlEl.classList.contains("nav_overlay") ||
-          htmlEl.classList.contains("burger_icon") ||
-          htmlEl.classList.contains("burger_close")) return;
-      const current = htmlEl.style.opacity;
-      if (current !== "0" && current !== "") return;
-      htmlEl.style.opacity = "1";
-    });
-
-    // Also fix any transform that was set for animation start states
-    document.querySelectorAll('[style*="translate3d(0, 100%"]').forEach((el) => {
-      const htmlEl = el as HTMLElement;
-      if (htmlEl.classList.contains("btn_overlay") ||
-          htmlEl.classList.contains("nav_overlay")) return;
-      htmlEl.style.transform = "none";
-    });
-
-    document.querySelectorAll('[style*="scale3d(0.4"]').forEach((el) => {
-      (el as HTMLElement).style.transform = "none";
-    });
-
-    document.querySelectorAll('[style*="scale3d(0, 0"]').forEach((el) => {
-      (el as HTMLElement).style.transform = "none";
-      (el as HTMLElement).style.opacity = "1";
-    });
+    // 1. Reveal animations are now driven by Webflow's own IX2 runtime
+    //    (`webflow.js` loaded in layout.tsx). It reads each element's
+    //    `data-w-id`, looks up the matching animation definition embedded
+    //    in the bundle, and plays it on the right trigger (load, scroll-in
+    //    view, hover, …). Nothing for us to do here.
 
     // 2. FAQ dropdown toggle (event-delegated so it works on FAQs added by
     //    every route, not just the ones present at app mount)

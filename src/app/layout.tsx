@@ -65,6 +65,18 @@ export default function RootLayout({
       <body>
         {children}
         <WebflowInit />
+        {/*
+          Webflow's IX2 (Interactions) runtime drives the scroll-triggered
+          fade/slide-up animations on every `data-w-id` element. Loading the
+          actual `webflow.js` bundle lets those animations play exactly as
+          they were authored in Webflow. Order matters: jQuery first, then
+          webflow.js (which depends on it).
+        */}
+        <Script
+          src="https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=69071a748be5e6bc17b6eb12"
+          strategy="afterInteractive"
+        />
+        <Script src="/js/webflow.js" strategy="afterInteractive" />
         <Script
           src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"
           strategy="afterInteractive"
