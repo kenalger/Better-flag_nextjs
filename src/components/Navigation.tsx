@@ -2,29 +2,35 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 export default function Navigation() {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
+    if (!isHome) return;
     const handleScroll = () => setScrolled(window.scrollY > 50);
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [isHome]);
 
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
   }, [menuOpen]);
 
+  const solidNav = !isHome || scrolled || menuOpen;
+
   return (
     <div
       role="banner"
       className="navigation w-nav"
       style={{
-        backgroundColor: scrolled || menuOpen ? "#1a1a1a" : "transparent",
+        backgroundColor: solidNav ? "#1a1a1a" : "transparent",
         transition: "background-color 0.3s ease",
       }}
     >

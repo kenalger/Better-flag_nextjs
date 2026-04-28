@@ -3,8 +3,12 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
+import { listReadyToBuyProducts, formatPrice } from "@/lib/shop";
 
-export default function ReadyToBuy() {
+export const revalidate = 300;
+
+export default async function ReadyToBuy() {
+  const products = await listReadyToBuyProducts();
   const marqueeItems = [
     { text: "Built to Last", icon: "/images/BF-CiCLO-Icon_5.svg" },
     { text: "Eco-Smart Choice", icon: "/images/BF-CiCLO-Icon_6.svg" },
@@ -77,38 +81,54 @@ export default function ReadyToBuy() {
             <div className="padding-global">
               <div className="custom_flag-container">
                 <div className="flags_collection w-dyn-list">
-                  <div role="list" className="flags_collection-lists w-dyn-items">
-                    <div role="listitem" className="flags_item w-dyn-item">
-                      <a href="#" className="flags_card w-inline-block">
-                        <div className="flags_thumbnail-wrapper">
-                          <div className="stock_img-thumbnail">
-                            <img
-                              width={100}
-                              src=""
-                              loading="lazy"
-                              alt=""
-                              className="stock_thumbnail"
-                            />
-                          </div>
-                        </div>
-                        <div className="stock_details">
-                          <h3 className="flag_name"></h3>
-                          <p className="text-size-regular"></p>
-                        </div>
-                        <div className="flag_btn is-ab">
-                          <div className="button is-line">
-                            <div>view product</div>
-                            <div className="embed_icon w-embed">
-                              <ArrowIcon />
+                  {products.length > 0 ? (
+                    <div role="list" className="flags_collection-lists w-dyn-items">
+                      {products.map((p) => (
+                        <div
+                          key={p.id}
+                          role="listitem"
+                          className="flags_item w-dyn-item"
+                        >
+                          <Link
+                            href={`/product/${p.slug}`}
+                            className="flags_card w-inline-block"
+                          >
+                            <div className="flags_thumbnail-wrapper">
+                              <div className="stock_img-thumbnail">
+                                {p.imageUrl && (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={p.imageUrl}
+                                    loading="lazy"
+                                    alt={p.name}
+                                    className="stock_thumbnail"
+                                  />
+                                )}
+                              </div>
                             </div>
-                          </div>
+                            <div className="stock_details">
+                              <h3 className="flag_name">{p.name}</h3>
+                              <p className="text-size-regular">
+                                {formatPrice(p.price.value, p.price.currency)}
+                              </p>
+                            </div>
+                            <div className="flag_btn is-ab">
+                              <div className="button is-line">
+                                <div>view product</div>
+                                <div className="embed_icon w-embed">
+                                  <ArrowIcon />
+                                </div>
+                              </div>
+                            </div>
+                          </Link>
                         </div>
-                      </a>
+                      ))}
                     </div>
-                  </div>
-                  <div className="w-dyn-empty">
-                    <div>No items found.</div>
-                  </div>
+                  ) : (
+                    <div className="w-dyn-empty">
+                      <div>No items found.</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

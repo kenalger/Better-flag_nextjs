@@ -3,8 +3,12 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
+import { listReadyToBuyProducts, formatPrice } from "@/lib/shop";
 
-export default function Home() {
+export const revalidate = 300;
+
+export default async function Home() {
+  const featured = (await listReadyToBuyProducts()).slice(0, 4);
   return (
     <div className="page-wrapper">
       <div className="global-styles w-embed" />
@@ -158,32 +162,46 @@ export default function Home() {
               <div className="flags_container">
                 <div className="flags_collection w-dyn-list">
                   <div role="list" className="flags_collection-lists w-dyn-items">
-                    <div role="listitem" className="flags_item w-dyn-item">
-                      <Link href="/ready-to-buy" className="flags_card w-inline-block">
-                        <div className="flags_thumbnail-wrapper">
-                          <div className="stock_img-thumbnail">
-                            <img
-                              alt="Flag product"
-                              loading="lazy"
-                              src="/images/BF-CiCLO_1.png"
-                              className="stock_thumbnail"
-                            />
-                          </div>
-                        </div>
-                        <div className="stock_details">
-                          <h3 className="flag_name">Country Flags</h3>
-                          <p className="text-size-regular">Biodegradable polyester flags</p>
-                        </div>
-                        <div className="flag_btn is-ab">
-                          <div className="button is-line">
-                            <div>view product</div>
-                            <div className="embed_icon w-embed">
-                              <ArrowIcon />
+                    {featured.map((p) => (
+                      <div
+                        key={p.id}
+                        role="listitem"
+                        className="flags_item w-dyn-item"
+                      >
+                        <Link
+                          href={`/product/${p.slug}`}
+                          className="flags_card w-inline-block"
+                        >
+                          <div className="flags_thumbnail-wrapper">
+                            <div className="stock_img-thumbnail">
+                              {p.imageUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  alt={p.name}
+                                  loading="lazy"
+                                  src={p.imageUrl}
+                                  className="stock_thumbnail"
+                                />
+                              )}
                             </div>
                           </div>
-                        </div>
-                      </Link>
-                    </div>
+                          <div className="stock_details">
+                            <h3 className="flag_name">{p.name}</h3>
+                            <p className="text-size-regular">
+                              {formatPrice(p.price.value, p.price.currency)}
+                            </p>
+                          </div>
+                          <div className="flag_btn is-ab">
+                            <div className="button is-line">
+                              <div>view product</div>
+                              <div className="embed_icon w-embed">
+                                <ArrowIcon />
+                              </div>
+                            </div>
+                          </div>
+                        </Link>
+                      </div>
+                    ))}
                   </div>
                 </div>
                 <div className="flags_more">

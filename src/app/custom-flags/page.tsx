@@ -3,8 +3,12 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
+import { listCustomFlags } from "@/lib/shop";
 
-export default function CustomFlags() {
+export const revalidate = 300;
+
+export default async function CustomFlags() {
+  const flags = await listCustomFlags();
   return (
     <div className="page-wrapper">
       <div className="global-styles w-embed" />
@@ -270,39 +274,58 @@ export default function CustomFlags() {
             <div className="padding-global">
               <div className="custom_flag-container">
                 <div className="custom_flag-collection w-dyn-list">
-                  <div role="list" className="custom_flag-lists w-dyn-items">
-                    <div role="listitem" className="custom_flag-col-item w-dyn-item">
-                      <div className="custom_flag">
-                        <div className="custom_flag-icon is-card">
-                          <Image
-                            src="/images/BF-CiCLO-Icon_3.svg"
-                            loading="lazy"
-                            alt=""
-                            width={40}
-                            height={40}
-                          />
-                        </div>
-                        <div className="custom_flag-details">
-                          <h2 className="custom_flag-title"></h2>
-                          <div className="btn_wrapper is-flag">
-                            <Link
-                              href="#"
-                              className="button is-secondary w-inline-block"
-                            >
-                              <div className="btn_text">get a quote</div>
-                              <div className="embed_icon w-embed">
-                                <ArrowIcon />
+                  {flags.length > 0 ? (
+                    <div role="list" className="custom_flag-lists w-dyn-items">
+                      {flags.map((flag) => (
+                        <div
+                          key={flag.id}
+                          role="listitem"
+                          className="custom_flag-col-item w-dyn-item"
+                        >
+                          <div className="custom_flag">
+                            <div className="custom_flag-icon is-card">
+                              {flag.bannerUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={flag.bannerUrl}
+                                  loading="lazy"
+                                  alt={flag.name}
+                                />
+                              ) : (
+                                <Image
+                                  src="/images/BF-CiCLO-Icon_3.svg"
+                                  loading="lazy"
+                                  alt=""
+                                  width={40}
+                                  height={40}
+                                />
+                              )}
+                            </div>
+                            <div className="custom_flag-details">
+                              <h2 className="custom_flag-title">{flag.name}</h2>
+                              <div className="btn_wrapper is-flag">
+                                <Link
+                                  href={`/custom-flags/${flag.slug}`}
+                                  style={{ color: "rgb(255,255,255)" }}
+                                  className="button is-secondary w-inline-block"
+                                >
+                                  <div className="btn_text">get a quote</div>
+                                  <div className="embed_icon w-embed">
+                                    <ArrowIcon />
+                                  </div>
+                                  <div className="btn_overlay" />
+                                </Link>
                               </div>
-                              <div className="btn_overlay" />
-                            </Link>
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      ))}
                     </div>
-                  </div>
-                  <div className="w-dyn-empty">
-                    <div>No items found.</div>
-                  </div>
+                  ) : (
+                    <div className="w-dyn-empty">
+                      <div>No items found.</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

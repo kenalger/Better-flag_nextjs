@@ -15,6 +15,7 @@ import { config as loadEnv } from "dotenv";
 import type { Database } from "../src/lib/supabase/types";
 
 loadEnv({ path: ".env.local" });
+loadEnv({ path: ".env" });
 
 const WEBFLOW_API = "https://api.webflow.com/v2";
 const TOKEN = required("WEBFLOW_API_TOKEN");
