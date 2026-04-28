@@ -533,24 +533,20 @@ export default async function Home() {
                 <div className="w-dyn-list">
                   <div role="list" className="faq_lists w-dyn-items">
                     <FaqItem
-                      question="What makes Better Flags different from regular polyester flags?"
-                      answer="Better Flags are enhanced with CiCLO® technology, making them biodegradable within approximately three years after disposal. Unlike regular polyester flags that persist in the environment for centuries, our flags return naturally to the earth."
+                      question="How do I care for my Better Flag?"
+                      answer="Caring for your Better Flag is simple: rinse off dust or dirt with cold water, avoid machine drying, and bring the flag in during storms to extend its lifespan. And when the time comes to retire it, you won't be contributing to long-term pollution. Our biodegradable polyester enhanced with CiCLO® is engineered to break down in landfill conditions in approximately 3 years."
                     />
                     <FaqItem
-                      question="How does CiCLO® technology work?"
-                      answer="CiCLO® is an additive integrated into polyester fiber during manufacturing. It attracts naturally occurring microorganisms that consume the fiber, allowing it to biodegrade at a rate similar to natural fibers like wool or cotton."
+                      question="How is a Better Flag printed?"
+                      answer="Each Better Flag is printed using high-quality dye-sublimation inks. The design is infused into the fabric in a post-print heat process, which ensures vibrant colours, excellent image clarity, and durability for outdoor use."
                     />
                     <FaqItem
-                      question="Are Better Flags as durable as regular polyester flags?"
-                      answer="Yes! CiCLO® technology only activates in biologically active environments (landfill, ocean, soil). During normal use, our flags perform identically to conventional polyester flags in terms of durability, color vibrancy, and weather resistance."
+                      question="How durable is a Better Flag?"
+                      answer="Better Flags deliver the same high-performance you'd expect from a conventional polyester flag. Typical lifespan under outdoor conditions can range from 2-5 years before significant wear appears."
                     />
                     <FaqItem
-                      question="What certifications do Better Flags hold?"
-                      answer="Our flags carry the OEKO-TEX® ECO PASSPORT certification. The CiCLO® technology has been validated by independent laboratories using recognized methods including ASTM D6691, D5988, D5511, and D5210."
-                    />
-                    <FaqItem
-                      question="Can I order custom-designed flags?"
-                      answer="Absolutely! We offer fully custom flags with your own designs, logos, and colors. Visit our Custom Flags page to start designing your sustainable flag."
+                      question="Do you make flags from natural materials?"
+                      answer={`Our sister brand, <a href="https://www.hemptex.earth/">Hemptex</a>, creates regenerative hemp-based flags that leave nothing behind but better soil. The hemp is ethically sourced from smallholder farmers in Uttarakhand, India, supporting rural communities, restoring land, and offering a completely natural, microplastic-free alternative.`}
                     />
                   </div>
                 </div>
@@ -631,17 +627,32 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
         <div className="faq_toggle w-dropdown-toggle">
           <div>{question}</div>
           <div className="faq_arrow">
-            <img loading="lazy" alt="" src="/images/BF-CiCLO_3.svg" className="faq_plus" style={{ opacity: 1 }} />
-            <img loading="lazy" alt="" src="/images/BF-CiCLO-Icon_4.svg" className="faq_minus" style={{ opacity: 0 }} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              loading="lazy"
+              alt=""
+              src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69076ac506c5bc0db3dc02c3_ic_baseline-plus.svg"
+              className="faq_plus"
+              style={{ opacity: 1 }}
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              loading="lazy"
+              alt=""
+              src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69076aaa65c1a1b4f9bb25df_ic_baseline-minus.svg"
+              className="faq_minus"
+              style={{ opacity: 0 }}
+            />
           </div>
         </div>
-        <div className="faq_contents w-dropdown-list" style={{ height: "0px" }}>
+        <nav className="faq_contents w-dropdown-list" style={{ height: 0 }}>
           <div className="faq_contents-wrapper">
-            <div className="faq_rt w-richtext">
-              <p>{answer}</p>
-            </div>
+            <div
+              className="faq_rt w-richtext"
+              dangerouslySetInnerHTML={{ __html: `<p>${answer}</p>` }}
+            />
           </div>
-        </div>
+        </nav>
       </div>
     </div>
   );
