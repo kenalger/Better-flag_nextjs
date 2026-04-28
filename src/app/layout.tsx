@@ -4,6 +4,9 @@ import WebflowInit from "@/components/WebflowInit";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://betterflags.com",
+  ),
   title: "Better Flags | Biodegradable Polyester Flags with CiCLO\u00AE",
   description:
     "The only planet-friendly polyester flag on earth. Shop custom and ready-to-buy biodegradable flags made with CiCLO\u00AE technology. Sustainable, durable, certified.",
@@ -32,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <link href="/css/normalize.css" rel="stylesheet" type="text/css" />
         <link href="/css/webflow.css" rel="stylesheet" type="text/css" />

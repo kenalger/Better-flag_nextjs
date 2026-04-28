@@ -1,0 +1,384 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "14.5";
+  };
+  public: {
+    Tables: {
+      accessories: {
+        Row: {
+          created_at: string;
+          details: string | null;
+          discount: string | null;
+          discounted_price: string | null;
+          id: string;
+          image_url: string | null;
+          name: string;
+          price: string | null;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          details?: string | null;
+          discount?: string | null;
+          discounted_price?: string | null;
+          id?: string;
+          image_url?: string | null;
+          name: string;
+          price?: string | null;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["accessories"]["Insert"]>;
+        Relationships: [];
+      };
+      categories: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["categories"]["Insert"]>;
+        Relationships: [];
+      };
+      custom_flag_accessory_options: {
+        Row: { accessory_id: string; custom_flag_id: string };
+        Insert: { accessory_id: string; custom_flag_id: string };
+        Update: { accessory_id?: string; custom_flag_id?: string };
+        Relationships: [];
+      };
+      custom_flag_configuration_options: {
+        Row: { configuration_id: string; custom_flag_id: string };
+        Insert: { configuration_id: string; custom_flag_id: string };
+        Update: { configuration_id?: string; custom_flag_id?: string };
+        Relationships: [];
+      };
+      custom_flag_configurations: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          image_url: string | null;
+          name: string;
+          price: string | null;
+          slug: string;
+          title: string | null;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          image_url?: string | null;
+          name: string;
+          price?: string | null;
+          slug: string;
+          title?: string | null;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["custom_flag_configurations"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      custom_flag_model_options: {
+        Row: { custom_flag_id: string; model_id: string };
+        Insert: { custom_flag_id: string; model_id: string };
+        Update: { custom_flag_id?: string; model_id?: string };
+        Relationships: [];
+      };
+      custom_flag_models: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          image_url: string | null;
+          name: string;
+          slug: string;
+          title: string | null;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          image_url?: string | null;
+          name: string;
+          slug: string;
+          title?: string | null;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["custom_flag_models"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      custom_flag_pricing_options: {
+        Row: { custom_flag_id: string; pricing_id: string };
+        Insert: { custom_flag_id: string; pricing_id: string };
+        Update: { custom_flag_id?: string; pricing_id?: string };
+        Relationships: [];
+      };
+      custom_flag_quantity_pricings: {
+        Row: {
+          created_at: string;
+          discount: string | null;
+          id: string;
+          name: string;
+          price: string | null;
+          quantity: string | null;
+          slug: string;
+          tag_image_url: string | null;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          discount?: string | null;
+          id?: string;
+          name: string;
+          price?: string | null;
+          quantity?: string | null;
+          slug: string;
+          tag_image_url?: string | null;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["custom_flag_quantity_pricings"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      custom_flag_size_options: {
+        Row: { custom_flag_id: string; size_id: string };
+        Insert: { custom_flag_id: string; size_id: string };
+        Update: { custom_flag_id?: string; size_id?: string };
+        Relationships: [];
+      };
+      custom_flag_sizes: {
+        Row: {
+          created_at: string;
+          id: string;
+          mini_label: string | null;
+          name: string;
+          size_image_url: string | null;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          mini_label?: string | null;
+          name: string;
+          size_image_url?: string | null;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["custom_flag_sizes"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      custom_flags: {
+        Row: {
+          banner_url: string | null;
+          category: Database["public"]["Enums"]["custom_flag_category"] | null;
+          created_at: string;
+          details_html: string | null;
+          excerpt: string | null;
+          id: string;
+          is_featured: boolean;
+          main_image_urls: string[];
+          more_image_urls: string[];
+          name: string;
+          product_features_html: string | null;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          banner_url?: string | null;
+          category?: Database["public"]["Enums"]["custom_flag_category"] | null;
+          created_at?: string;
+          details_html?: string | null;
+          excerpt?: string | null;
+          id?: string;
+          is_featured?: boolean;
+          main_image_urls?: string[];
+          more_image_urls?: string[];
+          name: string;
+          product_features_html?: string | null;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["custom_flags"]["Insert"]>;
+        Relationships: [];
+      };
+      product_categories: {
+        Row: { category_id: string; product_id: string };
+        Insert: { category_id: string; product_id: string };
+        Update: { category_id?: string; product_id?: string };
+        Relationships: [];
+      };
+      products: {
+        Row: {
+          created_at: string;
+          default_sku_id: string | null;
+          description: string | null;
+          id: string;
+          name: string;
+          product_features_html: string | null;
+          product_type: string | null;
+          requires_shipping: boolean;
+          sku_properties: Json | null;
+          slug: string;
+          tax_category: string | null;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          default_sku_id?: string | null;
+          description?: string | null;
+          id?: string;
+          name: string;
+          product_features_html?: string | null;
+          product_type?: string | null;
+          requires_shipping?: boolean;
+          sku_properties?: Json | null;
+          slug: string;
+          tax_category?: string | null;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["products"]["Insert"]>;
+        Relationships: [];
+      };
+      ready_to_buy_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          meta_description: string | null;
+          name: string;
+          product_code_html: string | null;
+          product_external_id: string | null;
+          product_main_description_html: string | null;
+          product_main_image_url: string | null;
+          product_price: string | null;
+          product_title: string | null;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          meta_description?: string | null;
+          name: string;
+          product_code_html?: string | null;
+          product_external_id?: string | null;
+          product_main_description_html?: string | null;
+          product_main_image_url?: string | null;
+          product_price?: string | null;
+          product_title?: string | null;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["ready_to_buy_items"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      skus: {
+        Row: {
+          billing_method: string | null;
+          compare_at_price_currency: string | null;
+          compare_at_price_value: number | null;
+          created_at: string;
+          height: number | null;
+          id: string;
+          length: number | null;
+          main_image_url: string | null;
+          more_image_urls: string[];
+          name: string;
+          price_currency: string | null;
+          price_value: number | null;
+          product_id: string;
+          sku_code: string | null;
+          sku_values: Json | null;
+          slug: string;
+          updated_at: string;
+          webflow_id: string | null;
+          weight: number | null;
+          width: number | null;
+        };
+        Insert: {
+          billing_method?: string | null;
+          compare_at_price_currency?: string | null;
+          compare_at_price_value?: number | null;
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          length?: number | null;
+          main_image_url?: string | null;
+          more_image_urls?: string[];
+          name: string;
+          price_currency?: string | null;
+          price_value?: number | null;
+          product_id: string;
+          sku_code?: string | null;
+          sku_values?: Json | null;
+          slug: string;
+          updated_at?: string;
+          webflow_id?: string | null;
+          weight?: number | null;
+          width?: number | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["skus"]["Insert"]>;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: {
+      custom_flag_category: "flags" | "banners" | "accessories";
+    };
+    CompositeTypes: Record<string, never>;
+  };
+};
+
+export type Tables<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Row"];
+export type TablesInsert<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Insert"];
+export type TablesUpdate<T extends keyof Database["public"]["Tables"]> =
+  Database["public"]["Tables"][T]["Update"];
