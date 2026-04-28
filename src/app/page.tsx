@@ -3,12 +3,33 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
-import { listReadyToBuyProducts, formatPrice } from "@/lib/shop";
+import { listCustomFlags, listReadyToBuyProducts, formatPrice } from "@/lib/shop";
+import CustomFlagHoverList from "./CustomFlagHoverList";
 
 export const revalidate = 300;
 
 export default async function Home() {
-  const featured = (await listReadyToBuyProducts()).slice(0, 4);
+  const HERO_FLAG_ORDER = [
+    "mast-flags",
+    "vertical-banner",
+    "facade-flags",
+    "car-flags",
+    "boat-flags",
+  ];
+  const orderRank = (slug: string) => {
+    const i = HERO_FLAG_ORDER.indexOf(slug);
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+  };
+
+  const [featured, customFlags] = await Promise.all([
+    listReadyToBuyProducts().then((p) => p.slice(0, 4)),
+    listCustomFlags().then((f) =>
+      f
+        .slice()
+        .sort((a, b) => orderRank(a.slug) - orderRank(b.slug))
+        .slice(0, 5),
+    ),
+  ]);
   return (
     <div className="page-wrapper">
       <div className="global-styles w-embed" />
@@ -231,28 +252,11 @@ export default async function Home() {
                     starts here.
                   </p>
                 </div>
-                <div className="custom_flag-cards">
-                  <div className="custom_collection w-dyn-list">
-                    <div role="list" className="custom_collection-lists w-dyn-items">
-                      {["Mast Flags", "Vertical Banner", "Facade Flags", "Car Flags", "Boat Flags"].map((name) => (
-                        <div key={name} role="listitem" className="custom_flag-item w-dyn-item">
-                          <Link href="/custom-flags" className="custom_flag-link w-inline-block">
-                            <div className="custom_flag-card" style={{ opacity: 0.24 }}>
-                              <h2 className="custom_flag-name">{name}</h2>
-                            </div>
-                            <div className="custom_flag-icon" style={{ opacity: 0, transform: "rotateZ(90deg)" }}>
-                              <img
-                                src="/images/BF-CiCLO-Icon_3.svg"
-                                loading="lazy"
-                                alt=""
-                                className="custom_flag-ico"
-                              />
-                            </div>
-                          </Link>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                <div
+                  className="custom_flag-cards"
+                  style={{ position: "relative" }}
+                >
+                  <CustomFlagHoverList flags={customFlags} />
                   <div className="custom_flag_btn">
                     <Link
                       href="/custom-flags"

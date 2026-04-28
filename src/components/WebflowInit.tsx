@@ -5,13 +5,17 @@ import { useEffect } from "react";
 export default function WebflowInit() {
   useEffect(() => {
     // 1. Immediately remove opacity:0 from all animated elements
-    // (Webflow sets these for its animation engine which we don't have)
-    document.querySelectorAll('[style*="opacity:0"], [style*="opacity: 0"]').forEach((el) => {
-      const htmlEl = el as HTMLElement;
-      // Don't touch nav overlay or burger icons
+    // (Webflow sets these for its animation engine which we don't have).
+    // Match only exact "0" — substrings like "0.24" must be left alone so
+    // intentional dimming on hover lists keeps working.
+    document.querySelectorAll<HTMLElement>(
+      '[style*="opacity:0"], [style*="opacity: 0"]',
+    ).forEach((htmlEl) => {
       if (htmlEl.classList.contains("nav_overlay") ||
           htmlEl.classList.contains("burger_icon") ||
           htmlEl.classList.contains("burger_close")) return;
+      const current = htmlEl.style.opacity;
+      if (current !== "0" && current !== "") return;
       htmlEl.style.opacity = "1";
     });
 
