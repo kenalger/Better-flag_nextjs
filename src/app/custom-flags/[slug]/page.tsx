@@ -524,6 +524,10 @@ export default async function CustomFlagDetail({
                             <div
                               data-delivery="standard"
                               className="bf-dopt bf-dsel"
+                              data-fc-option=""
+                              data-fc-type="delivery"
+                              data-fc-id="standard"
+                              data-fc-name="Standard Production"
                             >
                               <div className="bf-dn">
                                 <span>Standard Production</span>
@@ -533,7 +537,15 @@ export default async function CustomFlagDetail({
                                 Premium route — Netherlands · 2–3 weeks
                               </div>
                             </div>
-                            <div data-delivery="express" className="bf-dopt">
+                            <div
+                              data-delivery="express"
+                              className="bf-dopt"
+                              data-fc-option=""
+                              data-fc-type="delivery"
+                              data-fc-id="express"
+                              data-fc-name="Express Production"
+                              data-fc-price="15"
+                            >
                               <div className="bf-dn">
                                 <span>Express Production</span>
                                 <span className="bf-bg bf-bge">Fast</span>
@@ -841,7 +853,7 @@ export default async function CustomFlagDetail({
         <Footer />
       </main>
 
-      <QuoteWidget flagName={flag.name} />
+      <QuoteWidget flagName={flag.name} flagSlug={flag.slug} />
 
       <style>{`
         .banner-image {
@@ -929,7 +941,8 @@ export default async function CustomFlagDetail({
         .spec-quantity-pricing-option,
         .config-options,
         .accessories-option,
-        .design-option {
+        .design-option,
+        .bf-dopt {
           transition: all 0.3s ease;
           border: 2px solid transparent;
           cursor: pointer;
@@ -940,7 +953,8 @@ export default async function CustomFlagDetail({
         .spec-option:hover,
         .config-options:hover,
         .accessories-option:hover,
-        .design-option:hover {
+        .design-option:hover,
+        .bf-dopt:hover {
           border: 2px solid rgba(87, 87, 219, 0.5);
           box-shadow: 0 0 12px rgba(87, 87, 219, 0.4);
         }
@@ -954,7 +968,8 @@ export default async function CustomFlagDetail({
         .spec-quantity-pricing-option.selected,
         .config-options.selected,
         .accessories-option.selected,
-        .design-option.selected {
+        .design-option.selected,
+        .bf-dopt.selected {
           background-color: rgba(87, 87, 219, 0.05);
           border: 2px solid #5757DB;
         }

@@ -73,6 +73,7 @@ export default function Configurator({
     bindSingleSelect(".spec-option");
     bindSingleSelect(".spec-quantity-pricing-option");
     bindSingleSelect(".config-options");
+    bindSingleSelect(".bf-dopt");
     bindSingleToggle(".design-option");
     bindMultiSelect(".accessories-option");
 

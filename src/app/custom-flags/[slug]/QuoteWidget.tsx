@@ -16,7 +16,14 @@ type OptionType =
   | "size"
   | "pricing"
   | "configuration"
-  | "accessory";
+  | "accessory"
+  | "delivery";
+
+// Probo quote/order entrypoint. Override via env var when you have the
+// real partner URL (e.g. `https://www.probo.com/order` or a deep-link with
+// a partner key). The current selections will be appended as query params.
+const PROBO_BASE_URL =
+  process.env.NEXT_PUBLIC_PROBO_URL || "https://www.probo.com/quote";
 
 type OptionData = {
   type: OptionType;
@@ -47,14 +54,76 @@ const formatEuro = (value: number): string =>
     maximumFractionDigits: 2,
   }).format(value);
 
-export default function QuoteWidget({ flagName }: { flagName: string }) {
+export default function QuoteWidget({
+  flagName,
+  flagSlug,
+}: {
+  flagName: string;
+  flagSlug: string;
+}) {
   const [model, setModel] = useState<OptionData | null>(null);
   const [size, setSize] = useState<OptionData | null>(null);
   const [pricing, setPricing] = useState<OptionData | null>(null);
   const [configuration, setConfiguration] = useState<OptionData | null>(null);
   const [accessories, setAccessories] = useState<OptionData[]>([]);
+  // Delivery is "Standard" by default to match the configurator's `.bf-dsel`
+  // default class on the standard card.
+  const [delivery, setDelivery] = useState<OptionData>({
+    type: "delivery",
+    id: "standard",
+    name: "Standard Production",
+    price: 0,
+  });
   const [modalOpen, setModalOpen] = useState(false);
   const widgetRef = useRef<HTMLDivElement>(null);
+  // Latest selections, surfaced through a ref so the document click listener
+  // (registered once) can read fresh values without re-binding on every state
+  // change. Used by the Probo deep-link when "Express Production" is picked.
+  const latest = useRef({
+    model: null as OptionData | null,
+    size: null as OptionData | null,
+    pricing: null as OptionData | null,
+    configuration: null as OptionData | null,
+    accessories: [] as OptionData[],
+    delivery: null as OptionData | null,
+  });
+  latest.current = { model, size, pricing, configuration, accessories, delivery };
+
+  const buildProboUrl = () => {
+    const cur = latest.current;
+    const url = new URL(PROBO_BASE_URL);
+    url.searchParams.set("utm_source", "betterflags");
+    url.searchParams.set("utm_medium", "configurator");
+    url.searchParams.set("flag_type", flagSlug);
+    url.searchParams.set("flag_name", flagName);
+    if (cur.model) {
+      url.searchParams.set("model", cur.model.name);
+    }
+    if (cur.size) {
+      url.searchParams.set("size", cur.size.name);
+    }
+    if (cur.pricing) {
+      url.searchParams.set("quantity", String(cur.pricing.quantity ?? ""));
+      url.searchParams.set("unit_price_eur", String(cur.pricing.price));
+    }
+    if (cur.configuration) {
+      url.searchParams.set("configuration", cur.configuration.name);
+      if (cur.configuration.price) {
+        url.searchParams.set(
+          "configuration_price_eur",
+          String(cur.configuration.price),
+        );
+      }
+    }
+    if (cur.accessories.length > 0) {
+      url.searchParams.set(
+        "accessories",
+        cur.accessories.map((a) => a.name).join("|"),
+      );
+    }
+    url.searchParams.set("delivery", "express");
+    return url.toString();
+  };
 
   useEffect(() => {
     const handleClick = (event: Event) => {
@@ -84,6 +153,11 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
             ? cur.filter((a) => a.id !== id)
             : [...cur, option],
         );
+      } else if (type === "delivery") {
+        // Just record the delivery choice. Probo redirect (for Express) only
+        // fires when the user clicks "Next Step", so they can review their
+        // selection in the modal first.
+        setDelivery(option);
       }
     };
     document.addEventListener("click", handleClick);
@@ -94,10 +168,14 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
   const perFlag = pricing?.price ?? 0;
   const accessoriesPerFlag = accessories.reduce((sum, a) => sum + a.price, 0);
   const configPrice = configuration?.price ?? 0;
+  const deliveryPrice = delivery.price ?? 0;
+  // Subtotal = pre-shipping cost (flags + accessories + configuration).
   const subtotal =
     quantity > 0 ? quantity * (perFlag + accessoriesPerFlag) + configPrice : 0;
+  // Total = subtotal + shipping/delivery surcharge (Express adds €15).
+  const total = subtotal + deliveryPrice;
   const itemCount = quantity > 0 ? quantity * (1 + accessories.length) : 0;
-  const planetDonation = subtotal * 0.01;
+  const planetDonation = total * 0.01;
 
   // Build a clip-path polygon with `teeth` triangle teeth on the bottom
   // edge so the purple order panel ends in a torn-ticket shape.
@@ -113,6 +191,15 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
     }
     return `polygon(${points.join(", ")})`;
   }, []);
+
+  const handleNextStep = () => {
+    if (delivery.id === "express") {
+      // Express fulfils via Probo — bounce the user there with their picks.
+      window.open(buildProboUrl(), "_blank", "noopener,noreferrer");
+      return;
+    }
+    setModalOpen(true);
+  };
 
   const summaryChip = useMemo(() => {
     const left = [model?.name, configuration?.name].filter(Boolean).join("");
@@ -145,7 +232,7 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
           <div className="text-block-36">
             Total (
             <strong className="total-items">{itemCount} items</strong>){" "}
-            <strong className="total-price">{formatEuro(subtotal)}</strong>{" "}
+            <strong className="total-price">{formatEuro(total)}</strong>{" "}
             excl. VAT
           </div>
         </div>
@@ -153,9 +240,9 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
           className="next-step-button"
           role="button"
           tabIndex={0}
-          onClick={() => setModalOpen(true)}
+          onClick={handleNextStep}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setModalOpen(true);
+            if (e.key === "Enter" || e.key === " ") handleNextStep();
           }}
           style={{ cursor: "pointer" }}
         >
@@ -278,6 +365,10 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
                       {quantity > 0 ? `${quantity}x` : "—"}
                     </div>
                   </div>
+                  <div className="item-container">
+                    <div className="text-block-42">Delivery</div>
+                    <div className="quantity-item">{delivery.name}</div>
+                  </div>
                 </div>
 
                 {accessories.length > 0 && (
@@ -333,12 +424,16 @@ export default function QuoteWidget({ flagName }: { flagName: string }) {
                   </div>
                   <div className="item-detail-box">
                     <div className="text-block-42">Shipping</div>
-                    <div className="text-block-42">Free</div>
+                    <div className="text-block-42">
+                      {deliveryPrice > 0
+                        ? `+${formatEuro(deliveryPrice)}`
+                        : "Free"}
+                    </div>
                   </div>
                   <div className="item-detail-box">
                     <div className="text-block-45">Total</div>
                     <div className="total-overlall-price">
-                      {formatEuro(subtotal)}
+                      {formatEuro(total)}
                     </div>
                   </div>
                   <div className="text-block-44">excl. VAT</div>
