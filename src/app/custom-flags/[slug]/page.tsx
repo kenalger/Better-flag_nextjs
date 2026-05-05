@@ -9,6 +9,7 @@ import {
   parseFeatureList,
 } from "@/lib/shop";
 import Configurator from "./Configurator";
+import QuoteWidget from "./QuoteWidget";
 
 const FEATURE_ICONS: Record<string, string> = {
   material:
@@ -288,6 +289,10 @@ export default async function CustomFlagDetail({
                                     key={m.id}
                                     role="listitem"
                                     className="model-option"
+                                    data-fc-option=""
+                                    data-fc-type="model"
+                                    data-fc-id={m.id}
+                                    data-fc-name={m.title ?? m.name}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
@@ -323,6 +328,10 @@ export default async function CustomFlagDetail({
                                     key={s.id}
                                     role="listitem"
                                     className="spec-option"
+                                    data-fc-option=""
+                                    data-fc-type="size"
+                                    data-fc-id={s.id}
+                                    data-fc-name={s.name}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
@@ -358,6 +367,12 @@ export default async function CustomFlagDetail({
                                     key={p.id}
                                     role="listitem"
                                     className="spec-quantity-pricing-option"
+                                    data-fc-option=""
+                                    data-fc-type="pricing"
+                                    data-fc-id={p.id}
+                                    data-fc-name={p.quantity ?? p.name}
+                                    data-fc-quantity={p.quantity ?? ""}
+                                    data-fc-price={p.price ?? ""}
                                   >
                                     <div className="quanitity-box">
                                       <div className="quantitycount">
@@ -468,6 +483,11 @@ export default async function CustomFlagDetail({
                                     key={c.id}
                                     role="listitem"
                                     className="config-options"
+                                    data-fc-option=""
+                                    data-fc-type="configuration"
+                                    data-fc-id={c.id}
+                                    data-fc-name={c.title ?? c.name}
+                                    data-fc-price={c.price ?? ""}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
@@ -541,7 +561,15 @@ export default async function CustomFlagDetail({
                                     role="listitem"
                                     className="w-dyn-item"
                                   >
-                                    <div className="accessories-option">
+                                    <div
+                                      className="accessories-option"
+                                      data-fc-option=""
+                                      data-fc-type="accessory"
+                                      data-fc-id={a.id}
+                                      data-fc-name={a.name}
+                                      data-fc-price={a.discountedPrice ?? a.price ?? "0"}
+                                      data-fc-image={a.imageUrl ?? ""}
+                                    >
                                       {a.imageUrl && (
                                         // eslint-disable-next-line @next/next/no-img-element
                                         <img
@@ -812,6 +840,8 @@ export default async function CustomFlagDetail({
 
         <Footer />
       </main>
+
+      <QuoteWidget flagName={flag.name} />
 
       <style>{`
         .banner-image {
