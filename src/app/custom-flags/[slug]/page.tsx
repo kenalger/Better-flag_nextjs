@@ -954,8 +954,7 @@ export default async function CustomFlagDetail({
         .spec-quantity-pricing-option,
         .config-options,
         .accessories-option,
-        .design-option,
-        .bf-dopt {
+        .design-option {
           transition: all 0.3s ease;
           border: 2px solid transparent;
           cursor: pointer;
@@ -966,8 +965,7 @@ export default async function CustomFlagDetail({
         .spec-option:hover,
         .config-options:hover,
         .accessories-option:hover,
-        .design-option:hover,
-        .bf-dopt:hover {
+        .design-option:hover {
           border: 2px solid rgba(87, 87, 219, 0.5);
           box-shadow: 0 0 12px rgba(87, 87, 219, 0.4);
         }
@@ -981,12 +979,23 @@ export default async function CustomFlagDetail({
         .spec-quantity-pricing-option.selected,
         .config-options.selected,
         .accessories-option.selected,
-        .design-option.selected,
-        .bf-dopt.selected {
+        .design-option.selected {
           background-color: rgba(87, 87, 219, 0.05);
           border: 2px solid #5757DB;
         }
         .spec-quantity-pricing-option.selected { border-width: 1px; }
+
+        /* Delivery cards: keep the bundled CSS's 1.5px grey border so the
+           Express tile is visible, only override the colour on hover and
+           when selected. */
+        .bf-dopt:hover {
+          border-color: rgba(87, 87, 219, 0.5);
+          box-shadow: 0 0 12px rgba(87, 87, 219, 0.4);
+        }
+        .bf-dopt.selected {
+          background-color: rgba(87, 87, 219, 0.05);
+          border-color: #5757DB;
+        }
 
         /* Hire Design Service: when the tile is selected, fill the small
            check-box square with blue so the white ✓ inside is readable. */
