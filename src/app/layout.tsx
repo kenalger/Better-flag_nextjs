@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import WebflowInit from "@/components/WebflowInit";
+import Cart from "@/components/Cart";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -65,6 +66,7 @@ export default function RootLayout({
       <body>
         {children}
         <WebflowInit />
+        <Cart />
         {/*
           Webflow's IX2 (Interactions) runtime drives the scroll-triggered
           fade/slide-up animations on every `data-w-id` element. Loading the

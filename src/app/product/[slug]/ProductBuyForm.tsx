@@ -2,22 +2,26 @@
 
 import { useMemo, useState } from "react";
 import { formatPrice, shortSkuLabel, type ProductSku } from "@/lib/shop";
+import { openCart, useCart } from "@/lib/cart";
 
 type Props = {
+  productSlug: string;
+  productName: string;
   skus: ProductSku[];
   defaultSkuId: string | null;
-  productName: string;
 };
 
 export default function ProductBuyForm({
+  productSlug,
+  productName,
   skus,
   defaultSkuId,
-  productName,
 }: Props) {
   const initialId =
     skus.find((s) => s.id === defaultSkuId)?.id ?? skus[0]?.id ?? "";
   const [skuId, setSkuId] = useState(initialId);
   const [quantity, setQuantity] = useState(1);
+  const { addItem } = useCart();
 
   const selectedSku = useMemo(
     () => skus.find((s) => s.id === skuId) ?? null,
@@ -29,6 +33,22 @@ export default function ProductBuyForm({
   const totalPrice =
     unitPrice !== null ? unitPrice * Math.max(1, quantity) : null;
 
+  const handleAddToCart = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedSku) return;
+    addItem({
+      productSlug,
+      productName,
+      skuId: selectedSku.id,
+      skuLabel: shortSkuLabel(selectedSku.name, productName),
+      imageUrl: selectedSku.mainImageUrl,
+      unitPrice: selectedSku.priceValue ?? 0,
+      currency: selectedSku.priceCurrency,
+      quantity: Math.max(1, quantity),
+    });
+    openCart();
+  };
+
   return (
     <>
       <div className="p_price">{formatPrice(totalPrice, currency)}</div>
@@ -36,7 +56,7 @@ export default function ProductBuyForm({
       <div>
         <form
           className="w-commerce-commerceaddtocartform"
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={handleAddToCart}
         >
           <div className="div-block-4">
             <div role="group">
@@ -76,8 +96,7 @@ export default function ProductBuyForm({
             type="submit"
             className="w-commerce-commerceaddtocartbutton add-to-cart-button"
             value="Add to Cart"
-            disabled
-            title="Cart is not available yet"
+            disabled={!selectedSku}
           />
         </form>
       </div>

@@ -121,9 +121,10 @@ export default async function ProductDetail({
                     />
                   )}
                   <ProductBuyForm
+                    productSlug={product.slug}
+                    productName={product.name}
                     skus={product.skus}
                     defaultSkuId={product.defaultSkuId}
-                    productName={product.name}
                   />
 
                   <div className="shipping_details">
