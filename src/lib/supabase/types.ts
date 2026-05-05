@@ -382,6 +382,38 @@ export type Database = {
         >;
         Relationships: [];
       };
+      stripe_orders: {
+        Row: {
+          amount_total_cents: number;
+          created_at: string;
+          currency: string;
+          customer_email: string | null;
+          customer_name: string | null;
+          id: string;
+          items: Json;
+          reference: string;
+          status: string;
+          stripe_payment_intent_id: string | null;
+          stripe_session_id: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          amount_total_cents: number;
+          created_at?: string;
+          currency?: string;
+          customer_email?: string | null;
+          customer_name?: string | null;
+          id?: string;
+          items: Json;
+          reference: string;
+          status?: string;
+          stripe_payment_intent_id?: string | null;
+          stripe_session_id?: string | null;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["stripe_orders"]["Insert"]>;
+        Relationships: [];
+      };
       ready_to_buy_items: {
         Row: {
           created_at: string;

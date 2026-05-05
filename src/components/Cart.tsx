@@ -8,6 +8,8 @@ import { formatPrice } from "@/lib/shop";
 export default function Cart() {
   const { items, removeItem, updateQuantity } = useCart();
   const [open, setOpen] = useState(false);
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   // Other components can fire `bf-cart-open` to open the drawer
   // (e.g. ProductBuyForm after Add to Cart).
@@ -40,6 +42,41 @@ export default function Cart() {
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
   const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const currency = items[0]?.currency ?? "EUR";
+
+  const startCheckout = async () => {
+    if (items.length === 0 || checkingOut) return;
+    setCheckingOut(true);
+    setCheckoutError(null);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((i) => ({
+            productSlug: i.productSlug,
+            productName: i.productName,
+            skuId: i.skuId,
+            skuLabel: i.skuLabel,
+            imageUrl: i.imageUrl,
+            quantity: i.quantity,
+          })),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || `Checkout failed (${res.status}).`);
+      }
+      window.location.href = data.url;
+    } catch (err) {
+      setCheckoutError(
+        err instanceof Error ? err.message : "Couldn't start checkout.",
+      );
+      setCheckingOut(false);
+    }
+  };
 
   return (
     <>
@@ -293,25 +330,35 @@ export default function Cart() {
             <span style={{ color: "#7e6f67" }}>Subtotal</span>
             <strong>{formatPrice(subtotal, currency)}</strong>
           </div>
-          <Link
-            href="/contact-us"
-            onClick={() => setOpen(false)}
+          <button
+            type="button"
+            onClick={startCheckout}
+            disabled={items.length === 0 || checkingOut}
             style={{
-              display: "block",
+              width: "100%",
               textAlign: "center",
-              background: items.length === 0 ? "#cbcbcb" : "#FF5F2A",
+              background:
+                items.length === 0 || checkingOut ? "#cbcbcb" : "#FF5F2A",
               color: "#fff",
               padding: "12px 16px",
               borderRadius: 10,
-              textDecoration: "none",
+              border: "none",
               fontWeight: 700,
-              pointerEvents: items.length === 0 ? "none" : "auto",
+              cursor:
+                items.length === 0 || checkingOut ? "not-allowed" : "pointer",
+              fontFamily: "inherit",
+              fontSize: 14,
             }}
           >
-            Continue to Checkout
-          </Link>
+            {checkingOut ? "Redirecting…" : "Continue to Checkout"}
+          </button>
+          {checkoutError && (
+            <p style={{ fontSize: 12, color: "#c0392b", textAlign: "center", marginTop: 8 }}>
+              {checkoutError}
+            </p>
+          )}
           <p style={{ fontSize: 11, color: "#7e6f67", textAlign: "center", marginTop: 8 }}>
-            Shipping &amp; taxes calculated at checkout.
+            Cards, Apple Pay, Google Pay, iDEAL &amp; more via Stripe.
           </p>
         </footer>
       </aside>
