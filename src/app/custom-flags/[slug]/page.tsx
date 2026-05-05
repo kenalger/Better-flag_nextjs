@@ -124,7 +124,13 @@ export default async function CustomFlagDetail({
   const details = parseDetails(flag.detailsHtml);
   const featureHeading = details.heading ?? "Capture Attention, Naturally.";
   const featureBody = details.body ?? flag.excerpt ?? null;
-  const heroImage = flag.bannerUrl ?? flag.mainImageUrls[0] ?? null;
+  // The main configurator image should be a real product photo. Fall back
+  // to the secondary gallery, then to the banner SVG only as a last resort.
+  const heroImage =
+    flag.mainImageUrls[0] ?? flag.moreImageUrls[0] ?? flag.bannerUrl ?? null;
+  // The breadcrumb badge keeps the small SVG icon (this is the colorful
+  // square next to "HOME > CUSTOM FLAGS > {flag}").
+  const breadcrumbIcon = flag.bannerUrl ?? null;
   const galleryImages = [...flag.mainImageUrls, ...flag.moreImageUrls].filter(
     (u, i, a) => a.indexOf(u) === i,
   );
@@ -143,10 +149,10 @@ export default async function CustomFlagDetail({
               <div className="padding-global has-more-padding">
                 <div className="steps_container has-more-padding">
                   <div className="go-back-section">
-                    {heroImage && (
+                    {breadcrumbIcon && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={heroImage}
+                        src={breadcrumbIcon}
                         loading="lazy"
                         alt={flag.name}
                         className="banner-image"
@@ -633,7 +639,14 @@ export default async function CustomFlagDetail({
                                 </div>
                               </div>
                             </div>
-                            <div className="design-option">
+                            <div
+                              className="design-option"
+                              data-fc-option=""
+                              data-fc-type="design"
+                              data-fc-id="hire"
+                              data-fc-name="Hire Design Service"
+                              data-fc-price="75"
+                            >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={ICONS.designHire}
@@ -974,6 +987,25 @@ export default async function CustomFlagDetail({
           border: 2px solid #5757DB;
         }
         .spec-quantity-pricing-option.selected { border-width: 1px; }
+
+        /* Hire Design Service: when the tile is selected, fill the small
+           check-box square with blue so the white ✓ inside is readable. */
+        .design-option .check-box {
+          background-color: transparent;
+          transition: background-color 0.25s ease;
+        }
+        .design-option.selected .check-box {
+          background-color: #5757DB;
+        }
+
+        /* Custom Quantity: collapse the input + submit until the user
+           opens the tile, mirroring the live design. */
+        #custom-quantity .custom-box {
+          display: none;
+        }
+        #custom-quantity.selected .custom-box {
+          display: flex;
+        }
 
         .image-wrapper { position: sticky; top: 20px; z-index: 99; }
 

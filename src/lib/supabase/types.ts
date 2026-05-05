@@ -342,6 +342,46 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["resources"]["Insert"]>;
         Relationships: [];
       };
+      intervlag_orders: {
+        Row: {
+          created_at: string;
+          customer_company: string | null;
+          customer_email: string;
+          customer_name: string;
+          customer_phone: string;
+          delivery_choice: string;
+          flag_name: string;
+          flag_slug: string;
+          id: string;
+          reference: string;
+          selections: Json;
+          status: string;
+          totals: Json;
+          updated_at: string;
+          xml_content: string;
+        };
+        Insert: {
+          created_at?: string;
+          customer_company?: string | null;
+          customer_email: string;
+          customer_name: string;
+          customer_phone: string;
+          delivery_choice: string;
+          flag_name: string;
+          flag_slug: string;
+          id?: string;
+          reference: string;
+          selections: Json;
+          status?: string;
+          totals: Json;
+          updated_at?: string;
+          xml_content: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["intervlag_orders"]["Insert"]
+        >;
+        Relationships: [];
+      };
       ready_to_buy_items: {
         Row: {
           created_at: string;

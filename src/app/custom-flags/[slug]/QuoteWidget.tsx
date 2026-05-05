@@ -17,13 +17,8 @@ type OptionType =
   | "pricing"
   | "configuration"
   | "accessory"
-  | "delivery";
-
-// Probo quote/order entrypoint. Override via env var when you have the
-// real partner URL (e.g. `https://www.probo.com/order` or a deep-link with
-// a partner key). The current selections will be appended as query params.
-const PROBO_BASE_URL =
-  process.env.NEXT_PUBLIC_PROBO_URL || "https://www.probo.com/quote";
+  | "delivery"
+  | "design";
 
 type OptionData = {
   type: OptionType;
@@ -74,6 +69,8 @@ export default function QuoteWidget({
     name: "Standard Production",
     price: 0,
   });
+  // Optional design service (€75 flat). Null when not selected.
+  const [designService, setDesignService] = useState<OptionData | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const widgetRef = useRef<HTMLDivElement>(null);
   // Latest selections, surfaced through a ref so the document click listener
@@ -86,44 +83,21 @@ export default function QuoteWidget({
     configuration: null as OptionData | null,
     accessories: [] as OptionData[],
     delivery: null as OptionData | null,
+    designService: null as OptionData | null,
   });
-  latest.current = { model, size, pricing, configuration, accessories, delivery };
-
-  const buildProboUrl = () => {
-    const cur = latest.current;
-    const url = new URL(PROBO_BASE_URL);
-    url.searchParams.set("utm_source", "betterflags");
-    url.searchParams.set("utm_medium", "configurator");
-    url.searchParams.set("flag_type", flagSlug);
-    url.searchParams.set("flag_name", flagName);
-    if (cur.model) {
-      url.searchParams.set("model", cur.model.name);
-    }
-    if (cur.size) {
-      url.searchParams.set("size", cur.size.name);
-    }
-    if (cur.pricing) {
-      url.searchParams.set("quantity", String(cur.pricing.quantity ?? ""));
-      url.searchParams.set("unit_price_eur", String(cur.pricing.price));
-    }
-    if (cur.configuration) {
-      url.searchParams.set("configuration", cur.configuration.name);
-      if (cur.configuration.price) {
-        url.searchParams.set(
-          "configuration_price_eur",
-          String(cur.configuration.price),
-        );
-      }
-    }
-    if (cur.accessories.length > 0) {
-      url.searchParams.set(
-        "accessories",
-        cur.accessories.map((a) => a.name).join("|"),
-      );
-    }
-    url.searchParams.set("delivery", "express");
-    return url.toString();
+  latest.current = {
+    model,
+    size,
+    pricing,
+    configuration,
+    accessories,
+    delivery,
+    designService,
   };
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [designFileName, setDesignFileName] = useState<string | null>(null);
 
   useEffect(() => {
     const handleClick = (event: Event) => {
@@ -154,14 +128,64 @@ export default function QuoteWidget({
             : [...cur, option],
         );
       } else if (type === "delivery") {
-        // Just record the delivery choice. Probo redirect (for Express) only
-        // fires when the user clicks "Next Step", so they can review their
-        // selection in the modal first.
         setDelivery(option);
+      } else if (type === "design") {
+        // Single-toggle: clicking the same design tile twice clears it.
+        setDesignService((cur) => (cur?.id === id ? null : option));
       }
     };
     document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
+
+    // Custom Quantity submit handler: read the input, find the best
+    // matching tier price, and synthesize a pricing selection so the
+    // floating widget + modal totals stay in sync.
+    const handleCustomQuantity = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      const btn = target?.closest<HTMLElement>(".quantity-submit");
+      if (!btn) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const customRoot = btn.closest("#custom-quantity") as HTMLElement | null;
+      if (!customRoot) return;
+      const input = customRoot.querySelector<HTMLInputElement>(".quantity-input");
+      const raw = input?.value?.trim() ?? "";
+      const qty = parseInt(raw.replace(/\D/g, ""), 10);
+      if (!qty || qty < 1) {
+        input?.focus();
+        return;
+      }
+      // Pick the per-unit price from the closest matching pre-set tier
+      // (largest tier whose quantity ≤ qty); fall back to the first tier
+      // (1x) when qty is smaller than any pre-set.
+      const tiers = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.spec-quantity-pricing-option[data-fc-type="pricing"]',
+        ),
+      )
+        .map((el) => ({
+          quantity: parseQuantity(el.getAttribute("data-fc-quantity")),
+          price: parsePrice(el.getAttribute("data-fc-price")),
+        }))
+        .filter((t) => t.quantity > 0)
+        .sort((a, b) => a.quantity - b.quantity);
+      let unitPrice = tiers[0]?.price ?? 0;
+      for (const t of tiers) {
+        if (qty >= t.quantity) unitPrice = t.price;
+      }
+      setPricing({
+        type: "pricing",
+        id: `custom-${qty}`,
+        name: `${qty}x (custom)`,
+        price: unitPrice,
+        quantity: qty,
+      });
+    };
+    document.addEventListener("click", handleCustomQuantity, true);
+
+    return () => {
+      document.removeEventListener("click", handleClick);
+      document.removeEventListener("click", handleCustomQuantity, true);
+    };
   }, []);
 
   const quantity = pricing?.quantity ?? 0;
@@ -169,9 +193,12 @@ export default function QuoteWidget({
   const accessoriesPerFlag = accessories.reduce((sum, a) => sum + a.price, 0);
   const configPrice = configuration?.price ?? 0;
   const deliveryPrice = delivery.price ?? 0;
-  // Subtotal = pre-shipping cost (flags + accessories + configuration).
+  const designPrice = designService?.price ?? 0;
+  // Subtotal = pre-shipping cost (flags + accessories + configuration + design service).
   const subtotal =
-    quantity > 0 ? quantity * (perFlag + accessoriesPerFlag) + configPrice : 0;
+    quantity > 0
+      ? quantity * (perFlag + accessoriesPerFlag) + configPrice + designPrice
+      : designPrice;
   // Total = subtotal + shipping/delivery surcharge (Express adds €15).
   const total = subtotal + deliveryPrice;
   const itemCount = quantity > 0 ? quantity * (1 + accessories.length) : 0;
@@ -193,12 +220,78 @@ export default function QuoteWidget({
   }, []);
 
   const handleNextStep = () => {
-    if (delivery.id === "express") {
-      // Express fulfils via Probo — bounce the user there with their picks.
-      window.open(buildProboUrl(), "_blank", "noopener,noreferrer");
-      return;
-    }
+    // Both Standard and Express open the modal. Express orders are flagged
+    // server-side when the form is submitted so the generated Intervlag XML
+    // uses the 12-hour DHL shipping method.
     setModalOpen(true);
+  };
+
+  const submitQuote = async (formData: FormData) => {
+    setSubmitting(true);
+    setSubmitMessage(null);
+    try {
+      const cur = latest.current;
+      // Send selections + totals as JSON in a `payload` field; the design
+      // file (if any) rides along as a separate `design` part. The API
+      // route uploads the file to Supabase Storage and embeds the public
+      // URL in the Intervlag XML's <cpdf_url>.
+      const payload = {
+        flagSlug,
+        flagName,
+        customer: {
+          name: String(formData.get("name") ?? ""),
+          email: String(formData.get("email") ?? ""),
+          phone: String(formData.get("phone") ?? ""),
+          company: String(formData.get("company") ?? "") || undefined,
+        },
+        selections: {
+          model: cur.model,
+          size: cur.size,
+          pricing: cur.pricing,
+          configuration: cur.configuration,
+          accessories: cur.accessories,
+          delivery: cur.delivery,
+          designService: cur.designService,
+        },
+        totals: {
+          subtotal,
+          deliveryPrice,
+          designPrice,
+          total,
+          itemCount,
+        },
+      };
+      const upload = new FormData();
+      upload.append("payload", JSON.stringify(payload));
+      const designFile = formData.get("design");
+      if (designFile instanceof File && designFile.size > 0) {
+        upload.append("design", designFile, designFile.name);
+      }
+
+      const res = await fetch("/api/quote", { method: "POST", body: upload });
+      if (!res.ok) {
+        const { error } = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(error || `Server returned ${res.status}`);
+      }
+      const data = (await res.json()) as { reference: string };
+      setSubmitMessage(
+        `Request received! Reference: ${data.reference}. We'll follow up by email shortly.`,
+      );
+      setTimeout(() => {
+        setModalOpen(false);
+        setSubmitMessage(null);
+      }, 2500);
+    } catch (err) {
+      setSubmitMessage(
+        err instanceof Error
+          ? `Couldn't submit: ${err.message}`
+          : "Couldn't submit your request. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const summaryChip = useMemo(() => {
@@ -369,6 +462,15 @@ export default function QuoteWidget({
                     <div className="text-block-42">Delivery</div>
                     <div className="quantity-item">{delivery.name}</div>
                   </div>
+                  {designService && (
+                    <div className="item-container">
+                      <div className="text-block-42">Design Service</div>
+                      <div className="quantity-item">
+                        {designService.name} (+
+                        {formatEuro(designService.price)})
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {accessories.length > 0 && (
@@ -473,10 +575,8 @@ export default function QuoteWidget({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    alert(
-                      `Quote submitted for ${flagName}. (Stub — wire to your backend.)`,
-                    );
-                    setModalOpen(false);
+                    if (submitting) return;
+                    submitQuote(new FormData(e.currentTarget));
                   }}
                 >
                   <label
@@ -533,9 +633,18 @@ export default function QuoteWidget({
                   </label>
                   <label className="upload-file" style={{ cursor: "pointer" }}>
                     <div className="uploaded-file">
-                      Click to upload design file
+                      {designFileName ?? "Click to upload design file"}
                     </div>
-                    <input id="qw-design" name="design" type="file" hidden />
+                    <input
+                      id="qw-design"
+                      name="design"
+                      type="file"
+                      accept=".pdf,.ai,.eps,.png,.jpg,.jpeg"
+                      hidden
+                      onChange={(e) =>
+                        setDesignFileName(e.target.files?.[0]?.name ?? null)
+                      }
+                    />
                   </label>
                   <div className="text-block-38">
                     Accepted formats: PDF, AI, EPS, PNG, JPG
@@ -553,9 +662,23 @@ export default function QuoteWidget({
                     <input
                       type="submit"
                       className="submit-button w-button"
-                      value="Submit Request"
+                      value={submitting ? "Submitting…" : "Submit Request"}
+                      disabled={submitting}
                     />
                   </div>
+                  {submitMessage && (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        fontSize: 13,
+                        color: submitMessage.startsWith("Couldn't")
+                          ? "#c0392b"
+                          : "#2e7d32",
+                      }}
+                    >
+                      {submitMessage}
+                    </div>
+                  )}
                 </form>
               </div>
             </div>
