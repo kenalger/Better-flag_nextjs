@@ -33,7 +33,7 @@ export default function Navigation() {
   return (
     <div
       role="banner"
-      className="navigation w-nav"
+      className="navigation"
       style={{
         backgroundColor: solidNav ? "#1a1a1a" : "transparent",
         transition: "background-color 0.3s ease",
@@ -50,24 +50,41 @@ export default function Navigation() {
         onClick={() => setMenuOpen(false)}
       />
       <div className="navigation_container">
-        <Link href="/" className="brand_link w-nav-brand w--current" style={{ zIndex: 5 }}>
+        <Link href="/" className="brand_link w--current" style={{ zIndex: 5 }}>
           <img src="/images/BF-CiCLO-Logo.svg" loading="lazy" alt="Better Flags | CiClO Flags" />
         </Link>
 
         {/* Nav menu - overriding webflow.css display:none with inline style */}
         <nav
           role="navigation"
-          className="nav_menus w-nav-menu"
+          className="nav_menus"
+          aria-hidden={!menuOpen}
           style={{
-            display: menuOpen ? "flex" : "none",
+            display: "flex",
+            transform: menuOpen ? "translateY(0)" : "translateY(-100%)",
+            transition: "transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)",
+            pointerEvents: menuOpen ? "auto" : "none",
           }}
         >
           <div className="navigation_menu-container">
-            <div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: 10,
+              }}
+            >
               {["Our Story", "Ready-to-Buy", "Custom Flags", "Sustainability", "Resources", "Contact"].map((label) => {
                 const href = label === "Our Story" ? "/about" : label === "Contact" ? "/contact-us" : `/${label.toLowerCase().replace(/\s+/g, "-")}`;
                 return (
-                  <Link key={label} href={href} className="nav_link w-nav-link" onClick={() => setMenuOpen(false)}>
+                  <Link
+                    key={label}
+                    href={href}
+                    className="nav_link"
+                    onClick={() => setMenuOpen(false)}
+                    style={{ display: "block", lineHeight: 1.1 }}
+                  >
                     {label}
                   </Link>
                 );
@@ -104,9 +121,11 @@ export default function Navigation() {
           </div>
         </nav>
 
-        {/* Burger button - force display since we removed data-collapse */}
+        {/* Burger button — class `w-nav-button` removed so Webflow's nav
+            widget (loaded by webflow.js) doesn't grab and hide it. We
+            drive open/close via React state ourselves. */}
         <div
-          className="burger w-nav-button"
+          className="burger"
           onClick={() => setMenuOpen(!menuOpen)}
           aria-label="menu"
           role="button"
