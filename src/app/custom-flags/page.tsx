@@ -307,7 +307,7 @@ export default async function CustomFlags() {
                                 <Link
                                   href={`/custom-flags/${flag.slug}`}
                                   style={{ color: "rgb(255,255,255)" }}
-                                  className="button is-secondary w-inline-block"
+                                  className="button is-secondary is-quote w-inline-block"
                                 >
                                   <div className="btn_text">get a quote</div>
                                   <div className="embed_icon w-embed">
@@ -338,11 +338,10 @@ export default async function CustomFlags() {
             <div className="custom_50 is-left">
               <div className="cta_banner">
                 <img
-                  src="/images/BF-CiCLO_6.png"
+                  src="/images/Better-Flags_CiCLO_Flags.png"
                   loading="lazy"
                   alt="Better Flags | CiCLO Flags | Antigua and Barbuda flag waving on a flagpole against a clear blue sky."
                   sizes="100vw"
-                  srcSet="/images/BF-CiCLO_6-p-500.png 500w, /images/BF-CiCLO_6.png 520w"
                   className="cta_image"
                 />
               </div>
@@ -388,39 +387,22 @@ export default async function CustomFlags() {
               <div className="faq_container">
                 <div className="w-dyn-list">
                   <div role="list" className="faq_lists w-dyn-items">
-                    <div role="listitem" className="w-dyn-item">
-                      <div className="faq is-white w-dropdown">
-                        <div className="faq_toggle w-dropdown-toggle">
-                          <div></div>
-                          <div className="faq_arrow">
-                            <Image
-                              loading="lazy"
-                              alt="Better Flags | CiClO Flags"
-                              src="/images/BF-CiCLO_3.svg"
-                              className="faq_plus"
-                              width={24}
-                              height={24}
-                            />
-                            <Image
-                              loading="lazy"
-                              alt="Better Flags | CiClO Flags"
-                              src="/images/BF-CiCLO-Icon_4.svg"
-                              className="faq_minus"
-                              width={24}
-                              height={24}
-                            />
-                          </div>
-                        </div>
-                        <nav className="faq_contents w-dropdown-list">
-                          <div className="faq_contents-wrapper">
-                            <div className="faq_rt w-richtext"></div>
-                          </div>
-                        </nav>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="w-dyn-empty">
-                    <div>No items found.</div>
+                    <FaqItem
+                      question="How do I care for my Better Flag?"
+                      answer="Caring for your Better Flag is simple: rinse off dust or dirt with cold water, avoid machine drying, and bring the flag in during storms to extend its lifespan. And when the time comes to retire it, you won't be contributing to long-term pollution. Our biodegradable polyester enhanced with CiCLO® is engineered to break down in landfill conditions in approximately 3 years."
+                    />
+                    <FaqItem
+                      question="How is a Better Flag printed?"
+                      answer="Each Better Flag is printed using high-quality dye-sublimation inks. The design is infused into the fabric in a post-print heat process, which ensures vibrant colours, excellent image clarity, and durability for outdoor use."
+                    />
+                    <FaqItem
+                      question="How durable is a Better Flag?"
+                      answer="Better Flags deliver the same high-performance you'd expect from a conventional polyester flag. Typical lifespan under outdoor conditions can range from 2-5 years before significant wear appears."
+                    />
+                    <FaqItem
+                      question="Do you make flags from natural materials?"
+                      answer={`Our sister brand, <a href="https://www.hemptex.earth/">Hemptex</a>, creates regenerative hemp-based flags that leave nothing behind but better soil. The hemp is ethically sourced from smallholder farmers in Uttarakhand, India, supporting rural communities, restoring land, and offering a completely natural, microplastic-free alternative.`}
+                    />
                   </div>
                 </div>
               </div>
@@ -569,6 +551,46 @@ export default async function CustomFlags() {
 
         <Footer />
       </main>
+    </div>
+  );
+}
+
+function FaqItem({ question, answer }: { question: string; answer: string }) {
+  return (
+    <div role="listitem" className="w-dyn-item">
+      <div className="faq is-white w-dropdown">
+        <div className="faq_toggle w-dropdown-toggle">
+          <div>{question}</div>
+          <div className="faq_arrow">
+            <Image
+              loading="lazy"
+              alt="Better Flags | CiClO Flags"
+              src="/images/BF-CiCLO_3.svg"
+              className="faq_plus"
+              width={24}
+              height={24}
+              style={{ opacity: 1 }}
+            />
+            <Image
+              loading="lazy"
+              alt="Better Flags | CiClO Flags"
+              src="/images/BF-CiCLO-Icon_4.svg"
+              className="faq_minus"
+              width={24}
+              height={24}
+              style={{ opacity: 0 }}
+            />
+          </div>
+        </div>
+        <nav className="faq_contents w-dropdown-list" style={{ height: 0 }}>
+          <div className="faq_contents-wrapper">
+            <div
+              className="faq_rt w-richtext"
+              dangerouslySetInnerHTML={{ __html: `<p>${answer}</p>` }}
+            />
+          </div>
+        </nav>
+      </div>
     </div>
   );
 }

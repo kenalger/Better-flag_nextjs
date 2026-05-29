@@ -1,4 +1,11 @@
-import { createSupabaseServerClient } from "./supabase/server";
+import {
+  createSupabaseServerClient,
+  SupabaseNotConfiguredError,
+} from "./supabase/server";
+
+function isNotConfigured(err: unknown): boolean {
+  return err instanceof SupabaseNotConfiguredError;
+}
 
 export type ReadyToBuyProduct = {
   id: string;
@@ -10,7 +17,13 @@ export type ReadyToBuyProduct = {
 };
 
 export async function listReadyToBuyProducts(): Promise<ReadyToBuyProduct[]> {
-  const supabase = createSupabaseServerClient();
+  let supabase;
+  try {
+    supabase = createSupabaseServerClient();
+  } catch (e) {
+    if (isNotConfigured(e)) return [];
+    throw e;
+  }
   const { data: products, error } = await supabase
     .from("products")
     .select("id, name, slug, description, default_sku_id")
@@ -239,7 +252,13 @@ export type CustomFlagListItem = {
 };
 
 export async function listCustomFlags(): Promise<CustomFlagListItem[]> {
-  const supabase = createSupabaseServerClient();
+  let supabase;
+  try {
+    supabase = createSupabaseServerClient();
+  } catch (e) {
+    if (isNotConfigured(e)) return [];
+    throw e;
+  }
   const { data, error } = await supabase
     .from("custom_flags")
     .select("id, name, slug, excerpt, banner_url, is_featured")

@@ -88,7 +88,7 @@ const FAQS = [
   },
   {
     q: "Do you make flags from natural materials?",
-    a: 'Our sister brand, <a href="https://www.hemptex.earth/">Hemptex</a>, creates regenerative hemp-based flags that leave nothing behind but better soil. The hemp is ethically sourced from smallholder farmers in Uttarakhand, India.',
+    a: 'Our sister brand, <a href="https://www.hemptex.earth/">Hemptex</a>, creates regenerative hemp-based flags that leave nothing behind but better soil. The hemp is ethically sourced from smallholder farmers in Uttarakhand, India, supporting rural communities, restoring land, and offering a completely natural, microplastic-free alternative.',
   },
 ];
 
@@ -1016,7 +1016,23 @@ export default async function CustomFlagDetail({
           display: flex;
         }
 
-        .image-wrapper { position: sticky; top: 20px; z-index: 99; }
+        /* Keep the product image pinned in the viewport while the configurator
+           column scrolls. The parent .product-main-container is a CSS grid, so
+           grid items stretch to the full row height by default — that leaves a
+           sticky child no room to move. align-self: start sizes the wrapper to
+           its own content so sticky can take effect within the grid track. */
+        .image-wrapper {
+          position: sticky;
+          top: 20px;
+          z-index: 99;
+          align-self: start;
+        }
+        /* Below 992px the grid collapses to a single column (image stacked
+           above the configurator), so pinning would cover the form. Let it
+           scroll normally there. */
+        @media screen and (max-width: 991px) {
+          .image-wrapper { position: static; }
+        }
 
         .bf-arrow {
           position: absolute; top: 50%; transform: translateY(-50%);

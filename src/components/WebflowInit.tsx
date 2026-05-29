@@ -12,6 +12,35 @@ export default function WebflowInit() {
 
     // 2. FAQ dropdown toggle (event-delegated so it works on FAQs added by
     //    every route, not just the ones present at app mount)
+    const setIcons = (root: HTMLElement, open: boolean) => {
+      const plus = root.querySelector<HTMLElement>(".faq_plus");
+      const minus = root.querySelector<HTMLElement>(".faq_minus");
+      if (plus) plus.style.opacity = open ? "0" : "1";
+      if (minus) minus.style.opacity = open ? "1" : "0";
+    };
+
+    // Animate the contents panel between 0 and its natural height. CSS can't
+    // transition to/from `height: auto`, so we drive explicit pixel heights and
+    // only settle on `auto` once the open animation has finished (keeps the
+    // panel responsive to content/viewport changes afterwards).
+    const openContents = (content: HTMLElement) => {
+      content.style.height = content.scrollHeight + "px";
+      const onEnd = (e: TransitionEvent) => {
+        if (e.propertyName !== "height") return;
+        if (content.classList.contains("w--open")) content.style.height = "auto";
+        content.removeEventListener("transitionend", onEnd);
+      };
+      content.addEventListener("transitionend", onEnd);
+    };
+
+    const closeContents = (content: HTMLElement) => {
+      // If currently `auto`, pin to a concrete px height and force a reflow so
+      // the browser has a start value to animate from before we go to 0.
+      content.style.height = content.scrollHeight + "px";
+      void content.offsetHeight; // reflow
+      content.style.height = "0px";
+    };
+
     const onFaqClick = (event: Event) => {
       const target = event.target as HTMLElement | null;
       const toggle = target?.closest<HTMLElement>(".faq_toggle");
@@ -20,20 +49,13 @@ export default function WebflowInit() {
       if (!faq) return;
       const isOpen = faq.classList.contains("faq--open");
 
-      const setIcons = (root: HTMLElement, open: boolean) => {
-        const plus = root.querySelector<HTMLElement>(".faq_plus");
-        const minus = root.querySelector<HTMLElement>(".faq_minus");
-        if (plus) plus.style.opacity = open ? "0" : "1";
-        if (minus) minus.style.opacity = open ? "1" : "0";
-      };
-
       document.querySelectorAll<HTMLElement>(".faq.faq--open").forEach((openFaq) => {
         if (openFaq === faq) return;
         openFaq.classList.remove("faq--open");
         const content = openFaq.querySelector<HTMLElement>(".faq_contents");
         if (content) {
           content.classList.remove("w--open");
-          content.style.height = "0px";
+          closeContents(content);
         }
         setIcons(openFaq, false);
       });
@@ -42,7 +64,8 @@ export default function WebflowInit() {
       const content = faq.querySelector<HTMLElement>(".faq_contents");
       if (content) {
         content.classList.toggle("w--open", !isOpen);
-        content.style.height = isOpen ? "0px" : "auto";
+        if (isOpen) closeContents(content);
+        else openContents(content);
       }
       setIcons(faq, !isOpen);
     };

@@ -55,6 +55,8 @@ export default function RootLayout({
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css"
         />
+      </head>
+      <body>
         <Script
           src="https://ajax.googleapis.com/ajax/libs/webfont/1.6.26/webfont.js"
           strategy="beforeInteractive"
@@ -62,8 +64,6 @@ export default function RootLayout({
         <Script id="webfont-loader" strategy="beforeInteractive">
           {`WebFont.load({google:{families:["Montserrat:100,100italic,200,200italic,300,300italic,400,400italic,500,500italic,600,600italic,700,700italic,800,800italic,900,900italic","Inter:300,400,500,600,700","Manrope:300,400,500,600,700"]}});`}
         </Script>
-      </head>
-      <body>
         {children}
         <WebflowInit />
         <Cart />

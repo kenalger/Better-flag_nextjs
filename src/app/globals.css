@@ -164,6 +164,55 @@ input[type="file"]:focus-visible {
   background-color: #f0f0f0;
 }
 
+/* CTA "Shop Custom Flags": yellow circular wave revealing from the right */
+.section_cta .button.is-secondary.is-white {
+  position: relative;
+  overflow: hidden;
+}
+
+.section_cta .button.is-secondary.is-white .btn_overlay {
+  background-color: #ffc831;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  transform: none;
+  clip-path: circle(0% at 0% 100%);
+  transition: clip-path 0.5s ease;
+}
+
+.section_cta .button.is-secondary.is-white:hover .btn_overlay {
+  transform: none;
+  clip-path: circle(141.5% at 0% 100%);
+}
+
+/* "Get a Quote": same lower-left yellow wave; flip text to dark on hover */
+.button.is-secondary.is-quote {
+  position: relative;
+  overflow: hidden;
+  transition: color 0.35s ease;
+}
+
+.button.is-secondary.is-quote .btn_overlay {
+  background-color: #ffc831;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  transform: none;
+  clip-path: circle(0% at 0% 100%);
+  transition: clip-path 0.5s ease;
+}
+
+.button.is-secondary.is-quote:hover {
+  color: #0b0b0b !important;
+}
+
+.button.is-secondary.is-quote:hover .btn_overlay {
+  transform: none;
+  clip-path: circle(141.5% at 0% 100%);
+}
+
 /* ===================== */
 /* FAQ Interactions       */
 /* ===================== */
@@ -174,7 +223,7 @@ input[type="file"]:focus-visible {
 
 .faq_contents {
   overflow: hidden;
-  transition: height 0.3s ease;
+  transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .faq_plus,

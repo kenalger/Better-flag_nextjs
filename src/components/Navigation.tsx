@@ -49,7 +49,10 @@ export default function Navigation() {
         }}
         onClick={() => setMenuOpen(false)}
       />
-      <div className="navigation_container">
+      <div
+        className="navigation_container"
+        style={{ minHeight: 88, alignItems: "center" }}
+      >
         <Link href="/" className="brand_link w--current" style={{ zIndex: 5 }}>
           <img src="/images/BF-CiCLO-Logo.svg" loading="lazy" alt="Better Flags | CiClO Flags" />
         </Link>
@@ -77,13 +80,23 @@ export default function Navigation() {
             >
               {["Our Story", "Ready-to-Buy", "Custom Flags", "Sustainability", "Resources", "Contact"].map((label) => {
                 const href = label === "Our Story" ? "/about" : label === "Contact" ? "/contact-us" : `/${label.toLowerCase().replace(/\s+/g, "-")}`;
+                // Active when the current path matches the link or sits under it
+                // (e.g. /resources/some-article should keep "Resources" highlighted).
+                const isActive = pathname === href || (pathname?.startsWith(href + "/") ?? false);
                 return (
                   <Link
                     key={label}
                     href={href}
                     className="nav_link"
+                    aria-current={isActive ? "page" : undefined}
                     onClick={() => setMenuOpen(false)}
-                    style={{ display: "block", lineHeight: 1.1 }}
+                    style={{
+                      display: "block",
+                      lineHeight: 1.1,
+                      transformOrigin: "left center",
+                      color: isActive ? "#FFC831" : undefined,
+                      transform: isActive ? "scale(1.08)" : undefined,
+                    }}
                   >
                     {label}
                   </Link>
@@ -130,7 +143,7 @@ export default function Navigation() {
           aria-label="menu"
           role="button"
           tabIndex={0}
-          style={{ display: "flex", cursor: "pointer" }}
+          style={{ display: "flex", cursor: "pointer", alignSelf: "stretch" }}
         >
           <div className="burger_nav-wrapper">
             <div className="burger_icon w-embed" style={{ opacity: menuOpen ? 0 : 1, transition: "opacity 0.3s" }}>
