@@ -21,7 +21,7 @@ export default function ProductBuyForm({
     skus.find((s) => s.id === defaultSkuId)?.id ?? skus[0]?.id ?? "";
   const [skuId, setSkuId] = useState(initialId);
   const [quantity, setQuantity] = useState(1);
-  const { addItem } = useCart();
+  const { addRtbItem } = useCart();
 
   const selectedSku = useMemo(
     () => skus.find((s) => s.id === skuId) ?? null,
@@ -36,7 +36,7 @@ export default function ProductBuyForm({
   const handleAddToCart = (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedSku) return;
-    addItem({
+    addRtbItem({
       productSlug,
       productName,
       skuId: selectedSku.id,

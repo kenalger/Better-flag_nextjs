@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  openCart,
+  useCart,
+  type CartOption,
+  type CustomCartItem,
+} from "@/lib/cart";
 
 /**
  * Sticky quote-builder widget + modal that lives on /custom-flags/[slug].
@@ -9,6 +15,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
  * existing option grids (which carry `data-fc-*` attributes set in the
  * server-rendered page). Markup uses the Webflow class names so the bundled
  * CSS in `better-flags.webflow.css` styles it exactly like the live page.
+ *
+ * "Next Step" opens a confirmation modal. The modal shows the order
+ * summary + an optional design upload, and its submit button adds the
+ * configured flag to the cart. From the cart, checkout flows through
+ * Stripe for both ready-to-buy and custom items.
  */
 
 type OptionType =
@@ -49,6 +60,30 @@ const formatEuro = (value: number): string =>
     maximumFractionDigits: 2,
   }).format(value);
 
+/** Reads the current configurator hero image URL (background-image on
+ *  `.image-container`) so the cart line can show what the customer saw. */
+function readPreviewImage(): string | null {
+  if (typeof document === "undefined") return null;
+  const el = document.querySelector<HTMLElement>(".image-container");
+  if (!el) return null;
+  const bg = el.style.backgroundImage || getComputedStyle(el).backgroundImage;
+  if (!bg || bg === "none") return null;
+  const m = bg.match(/url\((['"]?)(.+?)\1\)/);
+  return m ? m[2] : null;
+}
+
+const toCartOption = (o: OptionData | null): CartOption | null => {
+  if (!o) return null;
+  return {
+    type: o.type,
+    id: o.id,
+    name: o.name,
+    price: o.price,
+    quantity: o.quantity,
+    image: o.image,
+  };
+};
+
 export default function QuoteWidget({
   flagName,
   flagSlug,
@@ -56,6 +91,8 @@ export default function QuoteWidget({
   flagName: string;
   flagSlug: string;
 }) {
+  const { addCustomItem } = useCart();
+
   const [model, setModel] = useState<OptionData | null>(null);
   const [size, setSize] = useState<OptionData | null>(null);
   const [pricing, setPricing] = useState<OptionData | null>(null);
@@ -73,31 +110,10 @@ export default function QuoteWidget({
   const [designService, setDesignService] = useState<OptionData | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const widgetRef = useRef<HTMLDivElement>(null);
-  // Latest selections, surfaced through a ref so the document click listener
-  // (registered once) can read fresh values without re-binding on every state
-  // change. Used by the Probo deep-link when "Express Production" is picked.
-  const latest = useRef({
-    model: null as OptionData | null,
-    size: null as OptionData | null,
-    pricing: null as OptionData | null,
-    configuration: null as OptionData | null,
-    accessories: [] as OptionData[],
-    delivery: null as OptionData | null,
-    designService: null as OptionData | null,
-  });
-  latest.current = {
-    model,
-    size,
-    pricing,
-    configuration,
-    accessories,
-    delivery,
-    designService,
-  };
 
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
-  const [designFileName, setDesignFileName] = useState<string | null>(null);
+  const [designFile, setDesignFile] = useState<File | null>(null);
 
   useEffect(() => {
     const handleClick = (event: Event) => {
@@ -220,74 +236,84 @@ export default function QuoteWidget({
   }, []);
 
   const handleNextStep = () => {
-    // Both Standard and Express open the modal. Express orders are flagged
-    // server-side when the form is submitted so the generated Intervlag XML
-    // uses the 12-hour DHL shipping method.
+    if (quantity <= 0) {
+      // No quantity tier selected — surface the error inline instead of
+      // opening an empty modal.
+      setSubmitMessage("Please select a quantity tier first.");
+      return;
+    }
+    setSubmitMessage(null);
     setModalOpen(true);
   };
 
-  const submitQuote = async (formData: FormData) => {
+  const handleAddToCart = async () => {
+    if (submitting) return;
+    if (!pricing || quantity <= 0) {
+      setSubmitMessage("Please select a quantity tier first.");
+      return;
+    }
     setSubmitting(true);
     setSubmitMessage(null);
     try {
-      const cur = latest.current;
-      // Send selections + totals as JSON in a `payload` field; the design
-      // file (if any) rides along as a separate `design` part. The API
-      // route uploads the file to Supabase Storage and embeds the public
-      // URL in the Intervlag XML's <cpdf_url>.
-      const payload = {
-        flagSlug,
-        flagName,
-        customer: {
-          name: String(formData.get("name") ?? ""),
-          email: String(formData.get("email") ?? ""),
-          phone: String(formData.get("phone") ?? ""),
-          company: String(formData.get("company") ?? "") || undefined,
-        },
-        selections: {
-          model: cur.model,
-          size: cur.size,
-          pricing: cur.pricing,
-          configuration: cur.configuration,
-          accessories: cur.accessories,
-          delivery: cur.delivery,
-          designService: cur.designService,
-        },
-        totals: {
-          subtotal,
-          deliveryPrice,
-          designPrice,
-          total,
-          itemCount,
-        },
-      };
-      const upload = new FormData();
-      upload.append("payload", JSON.stringify(payload));
-      const designFile = formData.get("design");
-      if (designFile instanceof File && designFile.size > 0) {
-        upload.append("design", designFile, designFile.name);
+      let design: CustomCartItem["design"] = null;
+      if (designFile) {
+        const form = new FormData();
+        form.append("design", designFile, designFile.name);
+        const res = await fetch("/api/upload-design", {
+          method: "POST",
+          body: form,
+        });
+        if (!res.ok) {
+          const { error } = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(error || `Upload failed (${res.status})`);
+        }
+        const data = (await res.json()) as { url: string; name: string };
+        design = { url: data.url, name: data.name };
       }
 
-      const res = await fetch("/api/quote", { method: "POST", body: upload });
-      if (!res.ok) {
-        const { error } = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(error || `Server returned ${res.status}`);
-      }
-      const data = (await res.json()) as { reference: string };
-      setSubmitMessage(
-        `Request received! Reference: ${data.reference}. We'll follow up by email shortly.`,
-      );
-      setTimeout(() => {
-        setModalOpen(false);
-        setSubmitMessage(null);
-      }, 2500);
+      // Snapshot per-unit price for Stripe; flat fees (config + design) are
+      // absorbed into unit so the Stripe total exactly matches the cart total
+      // shown to the user.
+      const unitPrice = quantity > 0 ? total / quantity : total;
+
+      addCustomItem({
+        flagSlug,
+        flagName,
+        imageUrl: readPreviewImage(),
+        currency: "EUR",
+        quantity,
+        selections: {
+          model: toCartOption(model),
+          size: toCartOption(size),
+          pricing: toCartOption(pricing),
+          configuration: toCartOption(configuration),
+          accessories: accessories.map((a) => toCartOption(a)!).filter(Boolean),
+          delivery: toCartOption(delivery)!,
+          designService: toCartOption(designService),
+        },
+        totals: {
+          perFlag,
+          accessoriesPerFlag,
+          configPrice,
+          deliveryPrice,
+          designPrice,
+          subtotal,
+          total,
+        },
+        unitPrice: Math.round(unitPrice * 100) / 100,
+        design,
+      });
+
+      setModalOpen(false);
+      setDesignFile(null);
+      openCart();
     } catch (err) {
       setSubmitMessage(
         err instanceof Error
-          ? `Couldn't submit: ${err.message}`
-          : "Couldn't submit your request. Please try again.",
+          ? `Couldn't add to cart: ${err.message}`
+          : "Couldn't add to cart. Please try again.",
       );
     } finally {
       setSubmitting(false);
@@ -344,6 +370,18 @@ export default function QuoteWidget({
             →
           </span>
         </div>
+        {submitMessage && !modalOpen && (
+          <div
+            style={{
+              fontSize: 12,
+              color: "#c0392b",
+              marginTop: 8,
+              textAlign: "center",
+            }}
+          >
+            {submitMessage}
+          </div>
+        )}
       </div>
 
       {/* Modal */}
@@ -575,65 +613,15 @@ export default function QuoteWidget({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (submitting) return;
-                    submitQuote(new FormData(e.currentTarget));
+                    handleAddToCart();
                   }}
                 >
-                  <label
-                    htmlFor="qw-name"
-                    className="field-label-2 submit-buttons"
-                  >
-                    Name *
-                  </label>
-                  <input
-                    id="qw-name"
-                    name="name"
-                    required
-                    placeholder="Your full name"
-                    className="text-field w-input"
-                    type="text"
-                    maxLength={256}
-                  />
-                  <label htmlFor="qw-company" className="field-label-3">
-                    Company Name
-                  </label>
-                  <input
-                    id="qw-company"
-                    name="company"
-                    placeholder="Your company name (optional)"
-                    className="text-field-2 w-input"
-                    type="text"
-                    maxLength={256}
-                  />
-                  <label htmlFor="qw-phone" className="field-label-4">
-                    Phone Number *
-                  </label>
-                  <input
-                    id="qw-phone"
-                    name="phone"
-                    required
-                    placeholder="+31 6 1234567"
-                    className="text-field-3 w-input"
-                    type="tel"
-                    maxLength={256}
-                  />
-                  <label htmlFor="qw-email" className="field-label-5">
-                    Email Address *
-                  </label>
-                  <input
-                    id="qw-email"
-                    name="email"
-                    required
-                    className="text-field-4 w-input"
-                    type="email"
-                    maxLength={256}
-                  />
                   <label htmlFor="qw-design" className="field-label-6">
                     Upload Your Design (optional)
                   </label>
                   <label className="upload-file" style={{ cursor: "pointer" }}>
                     <div className="uploaded-file">
-                      {designFileName ?? "Click to upload design file"}
+                      {designFile?.name ?? "Click to upload design file"}
                     </div>
                     <input
                       id="qw-design"
@@ -642,12 +630,13 @@ export default function QuoteWidget({
                       accept=".pdf,.ai,.eps,.png,.jpg,.jpeg"
                       hidden
                       onChange={(e) =>
-                        setDesignFileName(e.target.files?.[0]?.name ?? null)
+                        setDesignFile(e.target.files?.[0] ?? null)
                       }
                     />
                   </label>
                   <div className="text-block-38">
-                    Accepted formats: PDF, AI, EPS, PNG, JPG
+                    Accepted formats: PDF, AI, EPS, PNG, JPG. You can also
+                    upload later when checking out.
                   </div>
                   <div className="submit-buttons">
                     <div
@@ -662,7 +651,7 @@ export default function QuoteWidget({
                     <input
                       type="submit"
                       className="submit-button w-button"
-                      value={submitting ? "Submitting…" : "Submit Request"}
+                      value={submitting ? "Adding…" : "Add to Cart"}
                       disabled={submitting}
                     />
                   </div>
@@ -671,9 +660,7 @@ export default function QuoteWidget({
                       style={{
                         marginTop: 12,
                         fontSize: 13,
-                        color: submitMessage.startsWith("Couldn't")
-                          ? "#c0392b"
-                          : "#2e7d32",
+                        color: "#c0392b",
                       }}
                     >
                       {submitMessage}

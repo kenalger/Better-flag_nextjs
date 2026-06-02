@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Custom Flag → Cart user flow</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        max-width: 1100px;
+        margin: 32px auto;
+        padding: 0 32px;
+        color: #222;
+      }
+      h1 {
+        font-size: 22px;
+        margin-bottom: 4px;
+      }
+      .sub {
+        color: #666;
+        margin-bottom: 28px;
+        font-size: 14px;
+      }
+      .diagram {
+        background: #fff;
+        border: 1px solid #e3e0db;
+        border-radius: 10px;
+        padding: 24px;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 28px 0 8px;
+      }
+      footer {
+        margin-top: 32px;
+        font-size: 12px;
+        color: #888;
+      }
+      @media print {
+        body {
+          margin: 0;
+          padding: 16px;
+          max-width: none;
+        }
+        .diagram {
+          border: none;
+          padding: 0;
+        }
+        .no-print {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Custom Flag → Cart user flow</h1>
+    <div class="sub">
+      Better Flags · <code>/custom-flags/[slug]</code> → cart drawer →
+      <code>/api/checkout</code>
+    </div>
+
+    <h2>Flowchart</h2>
+    <div class="diagram">
+      <pre class="mermaid">
+flowchart TD
+  A[User lands on /custom-flags/&#91;slug&#93;] --> B[Configurator page<br/>page.tsx + Configurator.tsx]
+  B --> C{Pick selections}
+  C --> C1[Model]
+  C --> C2[Size]
+  C --> C3[Quantity tier<br/>or Custom Quantity]
+  C --> C4[Configuration]
+  C --> C5[Accessories &#40;multi&#41;]
+  C --> C6[Delivery<br/>Standard / Express +€15]
+  C --> C7[Design Service<br/>Hire +€75]
+  C1 & C2 & C3 & C4 & C5 & C6 & C7 --> D[Sticky widget updates<br/>Total / N items / €X.XX]
+  D --> E[/Click Next Step/]
+  E --> F{Quantity tier picked?}
+  F -- No --> F1[Inline error:<br/>'Please select a quantity tier']
+  F1 --> C
+  F -- Yes --> G[Modal opens<br/>Order Summary + design upload]
+  G --> H[/Click Add to Cart/]
+  H --> I{Design file attached?}
+  I -- Yes --> J[POST /api/upload-design<br/>multipart → Supabase Storage<br/>← &#123;url, name&#125;]
+  I -- No --> K[ ]
+  J --> L
+  K --> L
+  L[Build CustomCartItem<br/>selections + totals snapshot<br/>+ preview image + design] --> M[addCustomItem&#40;item&#41;<br/>append to localStorage<br/>bf-cart-v1]
+  M --> N[Close modal<br/>openCart&#40;&#41; fires bf-cart-open]
+  N --> O[Cart drawer slides in<br/>New row with Custom badge]
+  O --> P[/Continue to Checkout/]
+  P --> Q[POST /api/checkout<br/>builds Stripe line items]
+  Q --> R[Stripe Checkout]
+  R -- payment ok --> S[Stripe webhook<br/>marks paid + dispatches<br/>custom items to Intervlag]
+
+  classDef action fill:#FFF7F2,stroke:#FF5F2A,color:#5a2b14;
+  classDef decision fill:#F4F2FF,stroke:#5757DB,color:#221c4d;
+  classDef api fill:#F6F4ED,stroke:#7e6f67,color:#2c2421;
+  classDef end1 fill:#1a1a1a,stroke:#1a1a1a,color:#fff;
+  class E,H,P action;
+  class F,I decision;
+  class J,Q,R api;
+  class S end1;
+      </pre>
+    </div>
+
+    <footer class="no-print">
+      Tip: Ctrl+P → "Save as PDF" to export. You can also paste either of the
+      Mermaid blocks into <a href="https://mermaid.live">mermaid.live</a> for an
+      interactive editor with PDF export.
+    </footer>
+
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "default",
+        flowchart: { useMaxWidth: true, htmlLabels: true },
+        sequence: { useMaxWidth: true },
+      });
+    </script>
+  </body>
+</html>
