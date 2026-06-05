@@ -7,6 +7,7 @@ import {
   type CartOption,
   type CustomCartItem,
 } from "@/lib/cart";
+import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 /**
  * Sticky quote-builder widget + modal that lives on /custom-flags/[slug].
@@ -116,8 +117,27 @@ export default function QuoteWidget({
   const [designFile, setDesignFile] = useState<File | null>(null);
 
   useEffect(() => {
+    // Accessories report their own quantity via a window event (see
+    // AccessoryCard). Each is priced flat (price × qty), independent of the
+    // flag count. quantity 0 removes the accessory; any positive value
+    // inserts/updates it.
+    const handleAccessory = (event: Event) => {
+      const { id, name, price, image, quantity } = (
+        event as CustomEvent<AccessoryChange>
+      ).detail;
+      setAccessories((cur) => {
+        if (quantity <= 0) return cur.filter((a) => a.id !== id);
+        if (cur.some((a) => a.id === id)) {
+          return cur.map((a) => (a.id === id ? { ...a, quantity } : a));
+        }
+        return [...cur, { type: "accessory", id, name, price, image, quantity }];
+      });
+    };
+    window.addEventListener(ACCESSORY_EVENT, handleAccessory);
+
     const handleClick = (event: Event) => {
       const target = event.target as HTMLElement | null;
+
       const el = target?.closest<HTMLElement>("[data-fc-option]");
       if (!el) return;
       // Ignore clicks inside the widget/modal itself.
@@ -137,13 +157,8 @@ export default function QuoteWidget({
       else if (type === "size") setSize(option);
       else if (type === "pricing") setPricing(option);
       else if (type === "configuration") setConfiguration(option);
-      else if (type === "accessory") {
-        setAccessories((cur) =>
-          cur.find((a) => a.id === id)
-            ? cur.filter((a) => a.id !== id)
-            : [...cur, option],
-        );
-      } else if (type === "delivery") {
+      // Accessories are handled by the window-event listener above.
+      else if (type === "delivery") {
         setDelivery(option);
       } else if (type === "design") {
         // Single-toggle: clicking the same design tile twice clears it.
@@ -199,6 +214,7 @@ export default function QuoteWidget({
     document.addEventListener("click", handleCustomQuantity, true);
 
     return () => {
+      window.removeEventListener(ACCESSORY_EVENT, handleAccessory);
       document.removeEventListener("click", handleClick);
       document.removeEventListener("click", handleCustomQuantity, true);
     };
@@ -206,18 +222,26 @@ export default function QuoteWidget({
 
   const quantity = pricing?.quantity ?? 0;
   const perFlag = pricing?.price ?? 0;
-  const accessoriesPerFlag = accessories.reduce((sum, a) => sum + a.price, 0);
+  // Accessories carry their own quantity and are priced flat (price × qty),
+  // added once to the order regardless of how many flags are ordered.
+  const accessoriesTotal = accessories.reduce(
+    (sum, a) => sum + a.price * (a.quantity ?? 1),
+    0,
+  );
+  const accessoriesCount = accessories.reduce(
+    (sum, a) => sum + (a.quantity ?? 1),
+    0,
+  );
   const configPrice = configuration?.price ?? 0;
   const deliveryPrice = delivery.price ?? 0;
   const designPrice = designService?.price ?? 0;
-  // Subtotal = pre-shipping cost (flags + accessories + configuration + design service).
-  const subtotal =
-    quantity > 0
-      ? quantity * (perFlag + accessoriesPerFlag) + configPrice + designPrice
-      : designPrice;
+  // Subtotal = pre-shipping cost: flags (× qty) + flat accessories +
+  // configuration + design service.
+  const flagsSubtotal = quantity > 0 ? quantity * perFlag + configPrice : 0;
+  const subtotal = flagsSubtotal + accessoriesTotal + designPrice;
   // Total = subtotal + shipping/delivery surcharge (Express adds €15).
   const total = subtotal + deliveryPrice;
-  const itemCount = quantity > 0 ? quantity * (1 + accessories.length) : 0;
+  const itemCount = quantity * 1 + accessoriesCount;
   const planetDonation = total * 0.01;
 
   // Build a clip-path polygon with `teeth` triangle teeth on the bottom
@@ -295,7 +319,7 @@ export default function QuoteWidget({
         },
         totals: {
           perFlag,
-          accessoriesPerFlag,
+          accessoriesTotal,
           configPrice,
           deliveryPrice,
           designPrice,
@@ -342,7 +366,7 @@ export default function QuoteWidget({
               style={{ marginTop: 6, fontSize: 12, color: "#7e6f67" }}
             >
               {accessories
-                .map((a) => `${a.name} x${quantity || 1}`)
+                .map((a) => `${a.name} x${a.quantity ?? 1}`)
                 .join(", ")}
             </div>
           )}
@@ -550,7 +574,7 @@ export default function QuoteWidget({
                           className="accesories-item"
                           style={{ color: "#fff", fontSize: 14 }}
                         >
-                          {a.name} x{quantity || 1}
+                          {a.name} x{a.quantity ?? 1}
                         </div>
                       </div>
                     ))}

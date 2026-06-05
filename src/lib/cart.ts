@@ -61,7 +61,8 @@ export type CustomCartItem = {
   };
   totals: {
     perFlag: number;
-    accessoriesPerFlag: number;
+    /** Flat accessories cost (Σ price × per-accessory qty), added once. */
+    accessoriesTotal: number;
     configPrice: number;
     deliveryPrice: number;
     designPrice: number;

@@ -94,7 +94,7 @@ export default function Navigation() {
                       display: "block",
                       lineHeight: 1.1,
                       transformOrigin: "left center",
-                      color: isActive ? "#FFC831" : undefined,
+                      color: isActive ? "#2D7FF9" : undefined,
                       transform: isActive ? "scale(1.08)" : undefined,
                     }}
                   >

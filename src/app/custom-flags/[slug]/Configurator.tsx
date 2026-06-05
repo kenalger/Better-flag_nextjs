@@ -7,7 +7,6 @@ import { useEffect, useRef } from "react";
  * - single-select highlight on .model-option / .spec-option /
  *   .spec-quantity-pricing-option / .config-options
  * - single-toggle on .design-option
- * - multi-select on .accessories-option
  * - image gallery: clicking a .more-image swaps the .image-container background
  *   and shows prev/next arrows when more than one thumb exists
  *
@@ -60,22 +59,12 @@ export default function Configurator({
       });
     }
 
-    function bindMultiSelect(selector: string) {
-      const nodes = root!.querySelectorAll<HTMLElement>(selector);
-      nodes.forEach((option) => {
-        const handler = () => option.classList.toggle("selected");
-        option.addEventListener("click", handler);
-        cleanups.push(() => option.removeEventListener("click", handler));
-      });
-    }
-
     bindSingleSelect(".model-option");
     bindSingleSelect(".spec-option");
     bindSingleSelect(".spec-quantity-pricing-option");
     bindSingleSelect(".config-options");
     bindSingleSelect(".bf-dopt");
     bindSingleToggle(".design-option");
-    bindMultiSelect(".accessories-option");
 
     const imageContainer = root.querySelector<HTMLElement>(".image-container");
     const thumbs = Array.from(

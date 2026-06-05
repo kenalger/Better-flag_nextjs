@@ -30,7 +30,7 @@ type StoredCustomItem = {
     size: { id: string; name: string } | null;
     pricing: { id: string; name: string; quantity?: number } | null;
     configuration: { id: string; name: string } | null;
-    accessories: { id: string; name: string }[];
+    accessories: { id: string; name: string; quantity?: number }[];
     delivery: { id: string; name: string };
     designService: { id: string; name: string; price?: number } | null;
   };
@@ -78,7 +78,9 @@ async function dispatchCustomToIntervlag(
     sizeName: item.selections.size?.name ?? null,
     quantity: item.selections.pricing?.quantity ?? item.quantity,
     configurationName: item.selections.configuration?.name ?? null,
-    accessoryNames: item.selections.accessories.map((a) => a.name),
+    accessoryNames: item.selections.accessories.map(
+      (a) => `${a.name} ×${a.quantity ?? 1}`,
+    ),
     turnaroundDays: turnaround,
   });
   const sku = formatSku(skuParts);

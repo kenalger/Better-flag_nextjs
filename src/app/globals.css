@@ -24,6 +24,14 @@
   animation: none;
 }
 
+/* About-page variant: spiky starburst seal. The burst + disc rotate slowly
+   while the centered "SCROLL MORE" text stays upright. */
+.scroll_more .scroll_burst {
+  animation: bf-spin-cw 16s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 
 body {
   -webkit-font-smoothing: antialiased;

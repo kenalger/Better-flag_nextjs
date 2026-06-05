@@ -1,20 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import {
-  CART_OPEN_EVENT,
-  useCart,
-  type CustomCartItem,
-  type RtbCartItem,
-} from "@/lib/cart";
+import { CART_OPEN_EVENT, useCart } from "@/lib/cart";
 import { formatPrice } from "@/lib/shop";
+import { CustomRow, RtbRow } from "@/components/CartLineItems";
 
 export default function Cart() {
+  const router = useRouter();
   const { items, removeItem, updateQuantity } = useCart();
   const [open, setOpen] = useState(false);
-  const [checkingOut, setCheckingOut] = useState(false);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   // Other components can fire `bf-cart-open` to open the drawer
   // (e.g. ProductBuyForm after Add to Cart).
@@ -57,56 +52,10 @@ export default function Cart() {
   );
   const currency = items[0]?.currency ?? "EUR";
 
-  const startCheckout = async () => {
-    if (items.length === 0 || checkingOut) return;
-    setCheckingOut(true);
-    setCheckoutError(null);
-    try {
-      const payload = {
-        items: items.map((i) =>
-          i.kind === "rtb"
-            ? {
-                kind: "rtb" as const,
-                productSlug: i.productSlug,
-                productName: i.productName,
-                skuId: i.skuId,
-                skuLabel: i.skuLabel,
-                imageUrl: i.imageUrl,
-                quantity: i.quantity,
-              }
-            : {
-                kind: "custom" as const,
-                flagSlug: i.flagSlug,
-                flagName: i.flagName,
-                imageUrl: i.imageUrl,
-                quantity: i.quantity,
-                unitPrice: i.unitPrice,
-                currency: i.currency,
-                selections: i.selections,
-                totals: i.totals,
-                design: i.design,
-              },
-        ),
-      };
-      const res = await fetch("/api/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || `Checkout failed (${res.status}).`);
-      }
-      window.location.href = data.url;
-    } catch (err) {
-      setCheckoutError(
-        err instanceof Error ? err.message : "Couldn't start checkout.",
-      );
-      setCheckingOut(false);
-    }
+  const goToCheckout = () => {
+    if (items.length === 0) return;
+    setOpen(false);
+    router.push("/checkout");
   };
 
   return (
@@ -260,22 +209,22 @@ export default function Cart() {
                 </span>
               </h4>
               {items.map((item) =>
-              item.kind === "rtb" ? (
-                <RtbRow
-                  key={item.id}
-                  item={item}
-                  onRemove={() => removeItem(item.id)}
-                  onQuantityChange={(q) => updateQuantity(item.id, q)}
-                  onClose={() => setOpen(false)}
-                />
-              ) : (
-                <CustomRow
-                  key={item.id}
-                  item={item}
-                  onRemove={() => removeItem(item.id)}
-                  onClose={() => setOpen(false)}
-                />
-              ),
+                item.kind === "rtb" ? (
+                  <RtbRow
+                    key={item.id}
+                    item={item}
+                    onRemove={() => removeItem(item.id)}
+                    onQuantityChange={(q) => updateQuantity(item.id, q)}
+                    onLinkClick={() => setOpen(false)}
+                  />
+                ) : (
+                  <CustomRow
+                    key={item.id}
+                    item={item}
+                    onRemove={() => removeItem(item.id)}
+                    onLinkClick={() => setOpen(false)}
+                  />
+                ),
               )}
             </>
           )}
@@ -301,318 +250,29 @@ export default function Cart() {
           </div>
           <button
             type="button"
-            onClick={startCheckout}
-            disabled={items.length === 0 || checkingOut}
+            onClick={goToCheckout}
+            disabled={items.length === 0}
             style={{
               width: "100%",
               textAlign: "center",
-              background:
-                items.length === 0 || checkingOut ? "#cbcbcb" : "#FF5F2A",
+              background: items.length === 0 ? "#cbcbcb" : "#FF5F2A",
               color: "#fff",
               padding: "12px 16px",
               borderRadius: 10,
               border: "none",
               fontWeight: 700,
-              cursor:
-                items.length === 0 || checkingOut ? "not-allowed" : "pointer",
+              cursor: items.length === 0 ? "not-allowed" : "pointer",
               fontFamily: "inherit",
               fontSize: 14,
             }}
           >
-            {checkingOut ? "Redirecting…" : "Continue to Checkout"}
+            Continue to Checkout
           </button>
-          {checkoutError && (
-            <p style={{ fontSize: 12, color: "#c0392b", textAlign: "center", marginTop: 8 }}>
-              {checkoutError}
-            </p>
-          )}
           <p style={{ fontSize: 11, color: "#7e6f67", textAlign: "center", marginTop: 8 }}>
             Cards, Apple Pay, Google Pay, iDEAL &amp; more via Stripe.
           </p>
         </footer>
       </aside>
     </>
-  );
-}
-
-function Badge({ kind }: { kind: "rtb" | "custom" }) {
-  const isCustom = kind === "custom";
-  return (
-    <span
-      style={{
-        display: "inline-block",
-        padding: "2px 6px",
-        borderRadius: 4,
-        fontSize: 10,
-        fontWeight: 700,
-        letterSpacing: 0.4,
-        textTransform: "uppercase",
-        background: isCustom ? "rgba(87, 87, 219, 0.12)" : "rgba(255, 95, 42, 0.12)",
-        color: isCustom ? "#5757DB" : "#FF5F2A",
-        marginRight: 6,
-        verticalAlign: "middle",
-      }}
-    >
-      {isCustom ? "Custom" : "RTB"}
-    </span>
-  );
-}
-
-function RtbRow({
-  item,
-  onRemove,
-  onQuantityChange,
-  onClose,
-}: {
-  item: RtbCartItem;
-  onRemove: () => void;
-  onQuantityChange: (q: number) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "72px 1fr auto",
-        gap: 12,
-        padding: "14px 0",
-        borderBottom: "1px solid #f0ebe3",
-      }}
-    >
-      <Thumb src={item.imageUrl} alt={item.productName} />
-      <div>
-        <div style={{ lineHeight: 1.3 }}>
-          <Badge kind="rtb" />
-          <Link
-            href={`/product/${item.productSlug}`}
-            onClick={onClose}
-            style={{
-              color: "#2c2421",
-              textDecoration: "none",
-              fontWeight: 600,
-              fontSize: 14,
-            }}
-          >
-            {item.productName}
-          </Link>
-        </div>
-        <div style={{ color: "#7e6f67", fontSize: 12, marginTop: 4 }}>
-          {item.skuLabel}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-          <input
-            type="number"
-            min={1}
-            value={item.quantity}
-            onChange={(e) =>
-              onQuantityChange(parseInt(e.target.value, 10) || 1)
-            }
-            style={{
-              width: 56,
-              padding: "4px 8px",
-              border: "1px solid #cbcbcb",
-              borderRadius: 6,
-              fontSize: 13,
-            }}
-          />
-        </div>
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-        }}
-      >
-        <div
-          style={{
-            fontWeight: 600,
-            fontSize: 14,
-            color: "#2c2421",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {formatPrice(item.unitPrice * item.quantity, item.currency)}
-        </div>
-        <TrashButton onClick={onRemove} />
-      </div>
-    </div>
-  );
-}
-
-function CustomRow({
-  item,
-  onRemove,
-  onClose,
-}: {
-  item: CustomCartItem;
-  onRemove: () => void;
-  onClose: () => void;
-}) {
-  const { selections, totals } = item;
-  const summary: { label: string; value: string }[] = [];
-  if (selections.model?.name) summary.push({ label: "Model", value: selections.model.name });
-  if (selections.size?.name) summary.push({ label: "Size", value: selections.size.name });
-  if (selections.configuration?.name)
-    summary.push({ label: "Config", value: selections.configuration.name });
-  summary.push({ label: "Qty", value: `${item.quantity}×` });
-  if (selections.delivery?.name)
-    summary.push({ label: "Delivery", value: selections.delivery.name });
-  if (selections.designService?.name)
-    summary.push({ label: "Design service", value: selections.designService.name });
-
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "72px 1fr auto",
-        gap: 12,
-        padding: "14px 0",
-        borderBottom: "1px solid #f0ebe3",
-      }}
-    >
-      <Thumb src={item.imageUrl} alt={item.flagName} />
-      <div>
-        <div style={{ lineHeight: 1.3 }}>
-          <Badge kind="custom" />
-          <Link
-            href={`/custom-flags/${item.flagSlug}`}
-            onClick={onClose}
-            style={{
-              color: "#2c2421",
-              textDecoration: "none",
-              fontWeight: 600,
-              fontSize: 14,
-            }}
-          >
-            {item.flagName}
-          </Link>
-        </div>
-        <div
-          style={{
-            color: "#7e6f67",
-            fontSize: 11,
-            marginTop: 6,
-            lineHeight: 1.5,
-          }}
-        >
-          {summary.map((row) => (
-            <div key={row.label}>
-              <span style={{ color: "#a89c93" }}>{row.label}:</span>{" "}
-              <span style={{ color: "#2c2421" }}>{row.value}</span>
-            </div>
-          ))}
-          {selections.accessories.length > 0 && (
-            <div>
-              <span style={{ color: "#a89c93" }}>Accessories:</span>{" "}
-              <span style={{ color: "#2c2421" }}>
-                {selections.accessories.map((a) => a.name).join(", ")}
-              </span>
-            </div>
-          )}
-          {item.design && (
-            <div style={{ marginTop: 4 }}>
-              <a
-                href={item.design.url}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "#5757DB", textDecoration: "none" }}
-              >
-                📎 {item.design.name}
-              </a>
-            </div>
-          )}
-        </div>
-      </div>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-        }}
-      >
-        <div
-          style={{
-            fontWeight: 600,
-            fontSize: 14,
-            color: "#2c2421",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {formatPrice(totals.total, item.currency)}
-        </div>
-        <TrashButton onClick={onRemove} />
-      </div>
-    </div>
-  );
-}
-
-function TrashButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Remove item"
-      title="Remove"
-      style={{
-        background: "transparent",
-        border: "none",
-        color: "#c0392b",
-        cursor: "pointer",
-        padding: 4,
-        margin: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        lineHeight: 0,
-      }}
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <polyline points="3 6 5 6 21 6" />
-        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-        <path d="M10 11v6" />
-        <path d="M14 11v6" />
-        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-      </svg>
-    </button>
-  );
-}
-
-function Thumb({ src, alt }: { src: string | null; alt: string }) {
-  return (
-    <div
-      style={{
-        width: 72,
-        height: 72,
-        background: "#f5f5f5",
-        borderRadius: 8,
-        overflow: "hidden",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {src && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src}
-          alt={alt}
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        />
-      )}
-    </div>
   );
 }

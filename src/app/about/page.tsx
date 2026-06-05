@@ -4,6 +4,32 @@ import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ArrowIcon from "@/components/ArrowIcon";
 
+// Builds a spiky "seal/starburst" outline: alternating outer/inner radii
+// around the center produce the zigzag edge. Deterministic — computed once.
+function starburstPath(
+  spikes: number,
+  outerR: number,
+  innerR: number,
+  cx = 100,
+  cy = 100,
+) {
+  const step = Math.PI / spikes;
+  let d = "";
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = i * step - Math.PI / 2;
+    const x = (cx + r * Math.cos(angle)).toFixed(2);
+    const y = (cy + r * Math.sin(angle)).toFixed(2);
+    d += `${i === 0 ? "M" : "L"}${x},${y}`;
+  }
+  return d + "Z";
+}
+
+const SCROLL_BURST = starburstPath(28, 100, 88);
+// Slightly smaller starburst for the orange disc, so its zigzag edge sits
+// inside the yellow one and the gold shows through between the teeth.
+const SCROLL_BURST_INNER = starburstPath(28, 84, 74);
+
 export default function About() {
   return (
     <div className="page-wrapper">
@@ -45,31 +71,45 @@ export default function About() {
               </div>
             </div>
           </div>
-          <a href="#about" className="scroll_more w-inline-block">
-            <Image
-              src="/images/BF-CiCLO-Icon_19.svg"
-              loading="lazy"
-              alt="Better Flags | CiClO Flags"
-              className="scroll_circle"
-              width={80}
-              height={80}
-            />
-            <Image
-              src="/images/BF-CiCLO-Icon_18.svg"
-              loading="lazy"
-              alt="Better Flags | CiClO Flags"
-              className="scroll_circle-2"
-              width={80}
-              height={80}
-            />
-            <Image
-              src="/images/BF-CiCLO-Icon_2.svg"
-              loading="lazy"
-              alt="Better Flags | CiClO Flags"
-              className="scroll_text"
-              width={80}
-              height={80}
-            />
+          <a href="#about" className="scroll_more w-inline-block" aria-label="Scroll for more">
+            <svg
+              className="scroll_burst-badge"
+              width={130}
+              height={130}
+              viewBox="0 0 200 200"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              {/* Spiky seal + inner disc spin together; text stays put (tilted). */}
+              <g className="scroll_burst">
+                <path d={SCROLL_BURST} fill="#FFC831" />
+                <path d={SCROLL_BURST_INNER} fill="#F04E2D" />
+              </g>
+              <g transform="rotate(-20 100 100)">
+                <text
+                  x="100"
+                  y="94"
+                  textAnchor="middle"
+                  fontSize="20"
+                  fontWeight="400"
+                  fontStyle="italic"
+                  fill="#FFFFFF"
+                >
+                  SCROLL
+                </text>
+                <text
+                  x="100"
+                  y="120"
+                  textAnchor="middle"
+                  fontSize="20"
+                  fontWeight="400"
+                  fontStyle="italic"
+                  fill="#FFFFFF"
+                >
+                  MORE
+                </text>
+              </g>
+            </svg>
           </a>
         </section>
 

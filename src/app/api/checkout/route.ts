@@ -18,7 +18,7 @@ type CustomClientSelections = {
   size: { id: string; name: string } | null;
   pricing: { id: string; name: string; quantity?: number } | null;
   configuration: { id: string; name: string } | null;
-  accessories: { id: string; name: string }[];
+  accessories: { id: string; name: string; quantity?: number }[];
   delivery: { id: string; name: string };
   designService: { id: string; name: string; price?: number } | null;
 };
@@ -34,7 +34,7 @@ type CustomClientItem = {
   selections: CustomClientSelections;
   totals: {
     perFlag: number;
-    accessoriesPerFlag: number;
+    accessoriesTotal: number;
     configPrice: number;
     deliveryPrice: number;
     designPrice: number;
@@ -96,7 +96,7 @@ function summariseCustom(item: CustomClientItem): string {
   if (item.selections.accessories.length > 0) {
     parts.push(
       `Accessories: ${item.selections.accessories
-        .map((a) => a.name)
+        .map((a) => `${a.name} ×${a.quantity ?? 1}`)
         .join(", ")}`,
     );
   }
@@ -105,9 +105,12 @@ function summariseCustom(item: CustomClientItem): string {
 }
 
 export async function POST(request: Request) {
-  let body: { items: ClientCartItem[] };
+  let body: { items: ClientCartItem[]; customerEmail?: string };
   try {
-    body = (await request.json()) as { items: ClientCartItem[] };
+    body = (await request.json()) as {
+      items: ClientCartItem[];
+      customerEmail?: string;
+    };
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -115,6 +118,14 @@ export async function POST(request: Request) {
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return NextResponse.json({ error: "Cart is empty." }, { status: 400 });
   }
+
+  // Only forward an email if it looks like one — Stripe rejects malformed
+  // values. Leaving it undefined lets Stripe collect the email itself.
+  const customerEmail =
+    typeof body.customerEmail === "string" &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.customerEmail.trim())
+      ? body.customerEmail.trim()
+      : undefined;
 
   const supabase = createSupabaseAdminClient();
 
@@ -295,6 +306,7 @@ export async function POST(request: Request) {
       mode: "payment",
       line_items: lineItems,
       client_reference_id: reference,
+      customer_email: customerEmail,
       shipping_address_collection: {
         allowed_countries: [
           "NL", "BE", "DE", "FR", "GB", "IE", "ES", "IT",
