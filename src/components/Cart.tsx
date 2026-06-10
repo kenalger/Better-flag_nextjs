@@ -195,19 +195,48 @@ export default function Cart() {
             </p>
           ) : (
             <>
-              <h4
+              <div
                 style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
                   margin: "22px 0 8px",
-                  fontSize: 19,
-                  fontWeight: 700,
-                  color: "#2c2421",
                 }}
               >
-                In your cart{" "}
-                <span style={{ color: "#a89c93", fontWeight: 400, fontSize: 15 }}>
-                  ({itemCount})
-                </span>
-              </h4>
+                <h4
+                  style={{
+                    margin: 0,
+                    fontSize: 19,
+                    fontWeight: 700,
+                    color: "#2c2421",
+                  }}
+                >
+                  In your cart{" "}
+                  <span style={{ color: "#a89c93", fontWeight: 400, fontSize: 15 }}>
+                    ({itemCount})
+                  </span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: "transparent",
+                    border: "none",
+                    padding: 0,
+                    color: "#5757DB",
+                    fontWeight: 600,
+                    fontSize: 14,
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <span aria-hidden>←</span> Continue Shopping
+                </button>
+              </div>
               {items.map((item) =>
                 item.kind === "rtb" ? (
                   <RtbRow

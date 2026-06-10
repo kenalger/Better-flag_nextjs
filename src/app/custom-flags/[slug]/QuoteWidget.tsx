@@ -7,7 +7,12 @@ import {
   type CartOption,
   type CustomCartItem,
 } from "@/lib/cart";
-import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
+import {
+  ACCESSORY_EVENT,
+  FLAG_QTY_EVENT,
+  type AccessoryChange,
+  type FlagQtyChange,
+} from "./AccessoryCard";
 
 /**
  * Sticky quote-builder widget + modal that lives on /custom-flags/[slug].
@@ -25,6 +30,7 @@ import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 type OptionType =
   | "model"
+  | "material"
   | "size"
   | "pricing"
   | "configuration"
@@ -95,6 +101,7 @@ export default function QuoteWidget({
   const { addCustomItem } = useCart();
 
   const [model, setModel] = useState<OptionData | null>(null);
+  const [material, setMaterial] = useState<OptionData | null>(null);
   const [size, setSize] = useState<OptionData | null>(null);
   const [pricing, setPricing] = useState<OptionData | null>(null);
   const [configuration, setConfiguration] = useState<OptionData | null>(null);
@@ -115,6 +122,28 @@ export default function QuoteWidget({
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [designFile, setDesignFile] = useState<File | null>(null);
+
+  // Which configurator steps this flag actually offers — so we only require a
+  // selection for steps that are rendered (a flag with no configurations
+  // shouldn't be blocked on "configuration").
+  const [available, setAvailable] = useState({
+    model: false,
+    material: false,
+    size: false,
+    pricing: false,
+    configuration: false,
+  });
+  useEffect(() => {
+    setAvailable({
+      model: !!document.querySelector(".model-option:not(.material-option)"),
+      material: !!document.querySelector(".material-option"),
+      size: !!document.querySelector(".spec-option"),
+      pricing: !!document.querySelector(
+        '.spec-quantity-pricing-option[data-fc-type="pricing"]',
+      ),
+      configuration: !!document.querySelector(".config-options"),
+    });
+  }, []);
 
   useEffect(() => {
     // Accessories report their own quantity via a window event (see
@@ -154,7 +183,31 @@ export default function QuoteWidget({
       const option: OptionData = { type, id, name, price, quantity, image };
 
       if (type === "model") setModel(option);
-      else if (type === "size") setSize(option);
+      else if (type === "material") {
+        setMaterial(option);
+        // Material drives the Delivery Routing step:
+        //  - Hemptex® → always 3 weeks NL Hemptex production, no surcharge.
+        //    Reuses the existing "standard" delivery id so downstream
+        //    backend routing (Intervlag XML, Stripe webhook) still works.
+        //  - CiCLO® → user picks between Interflag NL (5 days, +€15) and
+        //    Chinese (3 weeks, free). Reset to the cost-effective default
+        //    so a stale Hemptex override doesn't carry over.
+        if (id === "hemptex") {
+          setDelivery({
+            type: "delivery",
+            id: "standard",
+            name: "3 Weeks – Hemptex NL Production",
+            price: 0,
+          });
+        } else if (id === "ciclo") {
+          setDelivery({
+            type: "delivery",
+            id: "standard",
+            name: "3 Weeks – Chinese Production",
+            price: 0,
+          });
+        }
+      } else if (type === "size") setSize(option);
       else if (type === "pricing") setPricing(option);
       else if (type === "configuration") setConfiguration(option);
       // Accessories are handled by the window-event listener above.
@@ -220,10 +273,21 @@ export default function QuoteWidget({
     };
   }, []);
 
+  // Broadcast the chosen flag quantity so accessory cards can auto-match it.
+  // Fires on mount (with qty 0) and on every pricing change — tier click or
+  // custom-quantity submit.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const detail: FlagQtyChange = { quantity: pricing?.quantity ?? 0 };
+    window.dispatchEvent(new CustomEvent(FLAG_QTY_EVENT, { detail }));
+  }, [pricing?.quantity]);
+
   const quantity = pricing?.quantity ?? 0;
   const perFlag = pricing?.price ?? 0;
-  // Accessories carry their own quantity and are priced flat (price × qty),
-  // added once to the order regardless of how many flags are ordered.
+  // Accessories carry their own quantity (auto-synced to the flag quantity
+  // when a tier is picked — see FLAG_QTY_EVENT). Each accessory line is
+  // price × its own quantity, so for 10 flags + 1 selected accessory the
+  // accessory contributes price × 10 to the subtotal.
   const accessoriesTotal = accessories.reduce(
     (sum, a) => sum + a.price * (a.quantity ?? 1),
     0,
@@ -233,16 +297,40 @@ export default function QuoteWidget({
     0,
   );
   const configPrice = configuration?.price ?? 0;
-  const deliveryPrice = delivery.price ?? 0;
+  // Delivery routing no longer carries a flat surcharge — the cost
+  // difference between Interflag NL and Chinese production is already
+  // baked into the per-piece prices from the PDF modules. Kept here as
+  // 0 for back-compat with the cart line schema + Stripe metadata.
+  const deliveryPrice = 0;
   const designPrice = designService?.price ?? 0;
-  // Subtotal = pre-shipping cost: flags (× qty) + flat accessories +
-  // configuration + design service.
+  // Subtotal = flags (× qty) + accessories (× qty) + configuration + design.
   const flagsSubtotal = quantity > 0 ? quantity * perFlag + configPrice : 0;
   const subtotal = flagsSubtotal + accessoriesTotal + designPrice;
-  // Total = subtotal + shipping/delivery surcharge (Express adds €15).
-  const total = subtotal + deliveryPrice;
+  // Total matches subtotal — no shipping/delivery surcharge.
+  const total = subtotal;
   const itemCount = quantity * 1 + accessoriesCount;
   const planetDonation = total * 0.01;
+
+  // Required selections before the user can move to the order summary. Only
+  // steps the flag actually offers are required (Accessories + Design stay
+  // optional). Delivery always has a sensible default, so it's never blocking.
+  const missingSelections = useMemo(() => {
+    const missing: string[] = [];
+    if (available.model && !model) missing.push("a model");
+    if (available.material && !material) missing.push("a material");
+    if (available.size && !size) missing.push("a size");
+    if (available.pricing && quantity <= 0) missing.push("a quantity");
+    if (available.configuration && !configuration)
+      missing.push("a configuration");
+    return missing;
+  }, [available, model, material, size, quantity, configuration]);
+  const canProceed = missingSelections.length === 0;
+
+  // "a model, a size and a quantity"
+  const formatMissing = (items: string[]): string => {
+    if (items.length <= 1) return items[0] ?? "";
+    return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  };
 
   // Build a clip-path polygon with `teeth` triangle teeth on the bottom
   // edge so the purple order panel ends in a torn-ticket shape.
@@ -260,10 +348,10 @@ export default function QuoteWidget({
   }, []);
 
   const handleNextStep = () => {
-    if (quantity <= 0) {
-      // No quantity tier selected — surface the error inline instead of
-      // opening an empty modal.
-      setSubmitMessage("Please select a quantity tier first.");
+    if (!canProceed) {
+      // Required steps aren't configured yet — tell the user exactly what's
+      // missing instead of opening an incomplete summary.
+      setSubmitMessage(`Please select ${formatMissing(missingSelections)}.`);
       return;
     }
     setSubmitMessage(null);
@@ -310,6 +398,7 @@ export default function QuoteWidget({
         quantity,
         selections: {
           model: toCartOption(model),
+          material: toCartOption(material),
           size: toCartOption(size),
           pricing: toCartOption(pricing),
           configuration: toCartOption(configuration),
@@ -383,11 +472,15 @@ export default function QuoteWidget({
           className="next-step-button"
           role="button"
           tabIndex={0}
+          aria-disabled={!canProceed}
           onClick={handleNextStep}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") handleNextStep();
           }}
-          style={{ cursor: "pointer" }}
+          style={{
+            cursor: canProceed ? "pointer" : "not-allowed",
+            opacity: canProceed ? 1 : 0.55,
+          }}
         >
           <div className="text-block-35">Next Step</div>
           <span aria-hidden style={{ color: "#fff", fontWeight: 700 }}>
@@ -505,6 +598,10 @@ export default function QuoteWidget({
                     <div className="model-item">{model?.name ?? "—"}</div>
                   </div>
                   <div className="item-container">
+                    <div className="text-block-42">Material</div>
+                    <div className="model-item">{material?.name ?? "—"}</div>
+                  </div>
+                  <div className="item-container">
                     <div className="text-block-42">Size</div>
                     <div className="size-item">{size?.name ?? "—"}</div>
                   </div>
@@ -585,14 +682,6 @@ export default function QuoteWidget({
                   <div className="item-detail-box">
                     <div className="text-block-42">Subtotal</div>
                     <div className="subotal-price">{formatEuro(subtotal)}</div>
-                  </div>
-                  <div className="item-detail-box">
-                    <div className="text-block-42">Shipping</div>
-                    <div className="text-block-42">
-                      {deliveryPrice > 0
-                        ? `+${formatEuro(deliveryPrice)}`
-                        : "Free"}
-                    </div>
                   </div>
                   <div className="item-detail-box">
                     <div className="text-block-45">Total</div>

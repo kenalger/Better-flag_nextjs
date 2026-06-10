@@ -14,7 +14,35 @@ import { formatPrice } from "@/lib/shop";
  * the row layout itself is the same.
  */
 
-export function Badge({ kind }: { kind: "rtb" | "custom" }) {
+/**
+ * Color palette for a line-item row. The default targets the light cart
+ * surfaces; `onDark` targets the purple Order Summary panel on /checkout.
+ */
+function rowTheme(onDark?: boolean) {
+  return onDark
+    ? {
+        border: "1px solid rgba(255, 255, 255, 0.25)",
+        name: "#fff",
+        label: "rgba(255, 255, 255, 0.7)",
+        value: "#fff",
+        muted: "#e7e3e3",
+        price: "#fff",
+        link: "#fff",
+        trash: "#ffb3b3",
+      }
+    : {
+        border: "1px solid #f0ebe3",
+        name: "#2c2421",
+        label: "#a89c93",
+        value: "#2c2421",
+        muted: "#7e6f67",
+        price: "#2c2421",
+        link: "#5757DB",
+        trash: "#c0392b",
+      };
+}
+
+export function Badge({ kind, onDark }: { kind: "rtb" | "custom"; onDark?: boolean }) {
   const isCustom = kind === "custom";
   return (
     <span
@@ -26,7 +54,11 @@ export function Badge({ kind }: { kind: "rtb" | "custom" }) {
         fontWeight: 700,
         letterSpacing: 0.4,
         textTransform: "uppercase",
-        background: isCustom ? "rgba(87, 87, 219, 0.12)" : "rgba(255, 95, 42, 0.12)",
+        background: onDark
+          ? "#fff"
+          : isCustom
+            ? "rgba(87, 87, 219, 0.12)"
+            : "rgba(255, 95, 42, 0.12)",
         color: isCustom ? "#5757DB" : "#FF5F2A",
         marginRight: 6,
         verticalAlign: "middle",
@@ -72,7 +104,13 @@ export function Thumb({
   );
 }
 
-export function TrashButton({ onClick }: { onClick: () => void }) {
+export function TrashButton({
+  onClick,
+  color = "#c0392b",
+}: {
+  onClick: () => void;
+  color?: string;
+}) {
   return (
     <button
       type="button"
@@ -82,7 +120,7 @@ export function TrashButton({ onClick }: { onClick: () => void }) {
       style={{
         background: "transparent",
         border: "none",
-        color: "#c0392b",
+        color,
         cursor: "pointer",
         padding: 4,
         margin: 0,
@@ -120,13 +158,16 @@ export function RtbRow({
   onQuantityChange,
   onLinkClick,
   thumbSize,
+  onDark,
 }: {
   item: RtbCartItem;
   onRemove: () => void;
   onQuantityChange: (q: number) => void;
   onLinkClick?: () => void;
   thumbSize?: number;
+  onDark?: boolean;
 }) {
+  const theme = rowTheme(onDark);
   return (
     <div
       style={{
@@ -134,18 +175,18 @@ export function RtbRow({
         gridTemplateColumns: `${thumbSize ?? 72}px 1fr auto`,
         gap: 12,
         padding: "14px 0",
-        borderBottom: "1px solid #f0ebe3",
+        borderBottom: theme.border,
       }}
     >
       <Thumb src={item.imageUrl} alt={item.productName} size={thumbSize} />
       <div>
         <div style={{ lineHeight: 1.3 }}>
-          <Badge kind="rtb" />
+          <Badge kind="rtb" onDark={onDark} />
           <Link
             href={`/product/${item.productSlug}`}
             onClick={onLinkClick}
             style={{
-              color: "#2c2421",
+              color: theme.name,
               textDecoration: "none",
               fontWeight: 600,
               fontSize: 14,
@@ -154,7 +195,7 @@ export function RtbRow({
             {item.productName}
           </Link>
         </div>
-        <div style={{ color: "#7e6f67", fontSize: 12, marginTop: 4 }}>
+        <div style={{ color: theme.muted, fontSize: 12, marginTop: 4 }}>
           {item.skuLabel}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
@@ -187,13 +228,13 @@ export function RtbRow({
           style={{
             fontWeight: 600,
             fontSize: 14,
-            color: "#2c2421",
+            color: theme.price,
             whiteSpace: "nowrap",
           }}
         >
           {formatPrice(item.unitPrice * item.quantity, item.currency)}
         </div>
-        <TrashButton onClick={onRemove} />
+        <TrashButton onClick={onRemove} color={theme.trash} />
       </div>
     </div>
   );
@@ -204,9 +245,17 @@ export function RtbRow({
  * default to keep the row small; the "View" toggle reveals each accessory
  * with a small thumbnail, name, and quantity.
  */
-function AccessoriesList({ accessories }: { accessories: CartOption[] }) {
+function AccessoriesList({
+  accessories,
+  onDark,
+}: {
+  accessories: CartOption[];
+  onDark?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const count = accessories.reduce((sum, a) => sum + (a.quantity ?? 1), 0);
+  const theme = rowTheme(onDark);
+  const toggleColor = onDark ? "#fff" : "#5757DB";
 
   return (
     <div style={{ marginTop: 2 }}>
@@ -224,16 +273,16 @@ function AccessoriesList({ accessories }: { accessories: CartOption[] }) {
           gap: 4,
         }}
       >
-        <span style={{ color: "#a89c93" }}>
+        <span style={{ color: theme.label }}>
           Accessories ({accessories.length}):
         </span>
-        <span style={{ color: "#5757DB", fontWeight: 600 }}>
+        <span style={{ color: toggleColor, fontWeight: 600 }}>
           {open ? "Hide" : "View"}
         </span>
         <span
           aria-hidden
           style={{
-            color: "#5757DB",
+            color: toggleColor,
             fontSize: 9,
             transform: open ? "rotate(180deg)" : "none",
             transition: "transform 0.15s ease",
@@ -243,7 +292,7 @@ function AccessoriesList({ accessories }: { accessories: CartOption[] }) {
         </span>
       </button>
       {!open && (
-        <span style={{ color: "#a89c93", marginLeft: 4 }}>
+        <span style={{ color: theme.label, marginLeft: 4 }}>
           {count} item{count === 1 ? "" : "s"}
         </span>
       )}
@@ -267,7 +316,7 @@ function AccessoriesList({ accessories }: { accessories: CartOption[] }) {
                   width: 28,
                   height: 28,
                   background: "#fff",
-                  border: "1px solid #f0ebe3",
+                  border: theme.border,
                   borderRadius: 6,
                   flexShrink: 0,
                   display: "flex",
@@ -289,8 +338,8 @@ function AccessoriesList({ accessories }: { accessories: CartOption[] }) {
                   />
                 )}
               </div>
-              <span style={{ color: "#2c2421" }}>{a.name}</span>
-              <span style={{ color: "#a89c93", marginLeft: "auto" }}>
+              <span style={{ color: theme.value }}>{a.name}</span>
+              <span style={{ color: theme.label, marginLeft: "auto" }}>
                 ×{a.quantity ?? 1}
               </span>
             </div>
@@ -306,15 +355,20 @@ export function CustomRow({
   onRemove,
   onLinkClick,
   thumbSize,
+  onDark,
 }: {
   item: CustomCartItem;
   onRemove: () => void;
   onLinkClick?: () => void;
   thumbSize?: number;
+  onDark?: boolean;
 }) {
+  const theme = rowTheme(onDark);
   const { selections, totals } = item;
   const summary: { label: string; value: string }[] = [];
   if (selections.model?.name) summary.push({ label: "Model", value: selections.model.name });
+  if (selections.material?.name)
+    summary.push({ label: "Material", value: selections.material.name });
   if (selections.size?.name) summary.push({ label: "Size", value: selections.size.name });
   if (selections.configuration?.name)
     summary.push({ label: "Config", value: selections.configuration.name });
@@ -331,18 +385,18 @@ export function CustomRow({
         gridTemplateColumns: `${thumbSize ?? 72}px 1fr auto`,
         gap: 12,
         padding: "14px 0",
-        borderBottom: "1px solid #f0ebe3",
+        borderBottom: theme.border,
       }}
     >
       <Thumb src={item.imageUrl} alt={item.flagName} size={thumbSize} />
       <div>
         <div style={{ lineHeight: 1.3 }}>
-          <Badge kind="custom" />
+          <Badge kind="custom" onDark={onDark} />
           <Link
             href={`/custom-flags/${item.flagSlug}`}
             onClick={onLinkClick}
             style={{
-              color: "#2c2421",
+              color: theme.name,
               textDecoration: "none",
               fontWeight: 600,
               fontSize: 14,
@@ -353,7 +407,7 @@ export function CustomRow({
         </div>
         <div
           style={{
-            color: "#7e6f67",
+            color: theme.muted,
             fontSize: 11,
             marginTop: 6,
             lineHeight: 1.5,
@@ -361,12 +415,15 @@ export function CustomRow({
         >
           {summary.map((row) => (
             <div key={row.label}>
-              <span style={{ color: "#a89c93" }}>{row.label}:</span>{" "}
-              <span style={{ color: "#2c2421" }}>{row.value}</span>
+              <span style={{ color: theme.label }}>{row.label}:</span>{" "}
+              <span style={{ color: theme.value }}>{row.value}</span>
             </div>
           ))}
           {selections.accessories.length > 0 && (
-            <AccessoriesList accessories={selections.accessories} />
+            <AccessoriesList
+              accessories={selections.accessories}
+              onDark={onDark}
+            />
           )}
           {item.design && (
             <div style={{ marginTop: 4 }}>
@@ -374,7 +431,7 @@ export function CustomRow({
                 href={item.design.url}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: "#5757DB", textDecoration: "none" }}
+                style={{ color: theme.link, textDecoration: "none" }}
               >
                 📎 {item.design.name}
               </a>
@@ -394,13 +451,13 @@ export function CustomRow({
           style={{
             fontWeight: 600,
             fontSize: 14,
-            color: "#2c2421",
+            color: theme.price,
             whiteSpace: "nowrap",
           }}
         >
           {formatPrice(totals.total, item.currency)}
         </div>
-        <TrashButton onClick={onRemove} />
+        <TrashButton onClick={onRemove} color={theme.trash} />
       </div>
     </div>
   );

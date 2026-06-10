@@ -62,6 +62,25 @@ const EMPTY_SHIPPING: ShippingForm = {
   country: "NL",
 };
 
+// Torn-ticket bottom edge for the purple order-summary panel — same shape
+// as the configurator modal (QuoteWidget).
+const ZIGZAG_TEETH = 22;
+const ZIGZAG_DEPTH = 10; // px
+const zigzagClipPath = (() => {
+  const points: string[] = [
+    "0% 0%",
+    "100% 0%",
+    `100% calc(100% - ${ZIGZAG_DEPTH}px)`,
+  ];
+  for (let i = ZIGZAG_TEETH; i >= 1; i--) {
+    const tip = (((i - 0.5) / ZIGZAG_TEETH) * 100).toFixed(3);
+    const valley = (((i - 1) / ZIGZAG_TEETH) * 100).toFixed(3);
+    points.push(`${tip}% 100%`);
+    points.push(`${valley}% calc(100% - ${ZIGZAG_DEPTH}px)`);
+  }
+  return `polygon(${points.join(", ")})`;
+})();
+
 export default function CheckoutPage() {
   const { items, removeItem, updateQuantity } = useCart();
   const [email, setEmail] = useState("");
@@ -146,7 +165,7 @@ export default function CheckoutPage() {
                   noValidate
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 380px)",
+                    gridTemplateColumns: "minmax(0, 1fr) minmax(320px, 460px)",
                     gap: 40,
                     alignItems: "start",
                     fontFamily: "Spacegrotesk, Arial, sans-serif",
@@ -413,11 +432,64 @@ export default function CheckoutPage() {
                       </FormCard>
                     )}
 
-                    {/* Items in Order */}
-                    <FormCard
-                      title="Items in Order"
-                      subtitle={`${itemCount} ${itemCount === 1 ? "item" : "items"}`}
+                  </div>
+
+                  {/* ─── RIGHT COLUMN — items + totals + place order ──────── */}
+                  <aside
+                    style={{
+                      position: "sticky",
+                      top: 96,
+                    }}
+                  >
+                    <div style={{ marginBottom: 12 }}>
+                      <Link
+                        href="/ready-to-buy"
+                        style={{
+                          color: "#5757DB",
+                          textDecoration: "none",
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        ← Continue shopping
+                      </Link>
+                    </div>
+
+                    {/* Purple torn-ticket panel — mirrors the configurator
+                        modal's Order Summary (QuoteWidget). */}
+                    <div
+                      style={{
+                        background: "#5757DB",
+                        borderRadius: 10,
+                        padding: 24,
+                        paddingBottom: 24 + ZIGZAG_DEPTH,
+                        clipPath: zigzagClipPath,
+                        WebkitClipPath: zigzagClipPath,
+                      }}
                     >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "baseline",
+                          justifyContent: "space-between",
+                          marginBottom: 8,
+                        }}
+                      >
+                        <h2
+                          style={{
+                            margin: 0,
+                            fontSize: 22,
+                            fontWeight: 700,
+                            color: "#fff",
+                          }}
+                        >
+                          Order Summary
+                        </h2>
+                        <span style={{ color: "#e7e3e3", fontSize: 12 }}>
+                          {itemCount} {itemCount === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+
                       {items.map((item) =>
                         item.kind === "rtb" ? (
                           <RtbRow
@@ -425,86 +497,82 @@ export default function CheckoutPage() {
                             item={item}
                             onRemove={() => removeItem(item.id)}
                             onQuantityChange={(q) => updateQuantity(item.id, q)}
-                            thumbSize={84}
+                            onDark
                           />
                         ) : (
                           <CustomRow
                             key={item.id}
                             item={item}
                             onRemove={() => removeItem(item.id)}
-                            thumbSize={84}
+                            onDark
                           />
                         ),
                       )}
-                      <div style={{ marginTop: 16 }}>
-                        <Link
-                          href="/ready-to-buy"
-                          style={{
-                            color: "#5757DB",
-                            textDecoration: "none",
-                            fontSize: 13,
-                            fontWeight: 600,
-                          }}
-                        >
-                          ← Continue shopping
-                        </Link>
-                      </div>
-                    </FormCard>
-                  </div>
 
-                  {/* ─── RIGHT COLUMN — totals + place order ──────────────── */}
-                  <aside
-                    style={{
-                      background: "#FBF8F2",
-                      border: "1px solid #e7e2da",
-                      borderRadius: 12,
-                      padding: 24,
-                      position: "sticky",
-                      top: 96,
-                    }}
-                  >
-                    <h2
-                      style={{
-                        margin: "0 0 16px",
-                        fontSize: 18,
-                        fontWeight: 700,
-                        color: "#2c2421",
-                      }}
-                    >
-                      Order summary
-                    </h2>
-
-                    <TotalsRow
-                      label="Items subtotal"
-                      value={formatPrice(
-                        totals.rtbSubtotal + totals.customSubtotal,
-                        currency,
+                      <div style={{ marginTop: 14 }} />
+                      <TotalsRow
+                        label="Items subtotal"
+                        value={formatPrice(
+                          totals.rtbSubtotal + totals.customSubtotal,
+                          currency,
+                        )}
+                      />
+                      {totals.customDesign > 0 && (
+                        <TotalsRow
+                          label="Design service"
+                          value={formatPrice(totals.customDesign, currency)}
+                        />
                       )}
-                    />
-                    {totals.customDesign > 0 && (
-                      <TotalsRow
-                        label="Design service"
-                        value={formatPrice(totals.customDesign, currency)}
+                      {totals.customDelivery > 0 && (
+                        <TotalsRow
+                          label="Express delivery"
+                          value={formatPrice(totals.customDelivery, currency)}
+                        />
+                      )}
+                      <hr
+                        style={{
+                          border: "none",
+                          borderTop: "1px solid rgba(170, 167, 167, 0.2)",
+                          margin: "14px 0",
+                        }}
                       />
-                    )}
-                    {totals.customDelivery > 0 && (
                       <TotalsRow
-                        label="Express delivery"
-                        value={formatPrice(totals.customDelivery, currency)}
+                        label="Total"
+                        value={formatPrice(totals.total, currency)}
+                        strong
                       />
-                    )}
-                    <hr
-                      style={{
-                        border: "none",
-                        borderTop: "1px solid #e7e2da",
-                        margin: "14px 0",
-                      }}
-                    />
-                    <TotalsRow
-                      label="Total"
-                      value={formatPrice(totals.total, currency)}
-                      strong
-                    />
+                      <div style={{ fontSize: 12, color: "#fff" }}>
+                        excl. VAT
+                      </div>
+
+                      <div
+                        style={{
+                          marginTop: 14,
+                          color: "#fff",
+                          textAlign: "center",
+                          fontSize: 13,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <em>1% donation to planet earth &quot;</em>
+                          <strong>
+                            <em>{formatPrice(totals.total * 0.01, currency)}</em>
+                          </strong>
+                          <em>&quot;</em>
+                        </div>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/695deb4b274d6e234b5a664f_Logo.svg"
+                          alt="1% For The Planet"
+                          loading="lazy"
+                          style={{ width: 130, height: "auto" }}
+                        />
+                      </div>
+                    </div>
 
                     <button
                       type="submit"
@@ -648,12 +716,12 @@ function TotalsRow({
         display: "flex",
         justifyContent: "space-between",
         fontSize: strong ? 16 : 14,
-        color: "#2c2421",
+        color: "#fff",
         margin: "6px 0",
         fontWeight: strong ? 700 : 400,
       }}
     >
-      <span style={{ color: strong ? "#2c2421" : "#7e6f67" }}>{label}</span>
+      <span style={{ color: strong ? "#fff" : "#e7e3e3" }}>{label}</span>
       <span>{value}</span>
     </div>
   );

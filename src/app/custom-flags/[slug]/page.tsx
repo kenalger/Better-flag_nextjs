@@ -11,6 +11,8 @@ import {
 import Configurator from "./Configurator";
 import QuoteWidget from "./QuoteWidget";
 import AccessoryCard from "./AccessoryCard";
+import { MODULE_4_ACCESSORIES } from "@/lib/pricing-modules";
+import type { CustomFlagAccessory } from "@/lib/shop";
 
 const FEATURE_ICONS: Record<string, string> = {
   material:
@@ -283,7 +285,12 @@ export default async function CustomFlagDetail({
                         </div>
 
                         {flag.models.length > 0 && (
-                          <div id="Specs" className="model-container">
+                          <div
+                            id="Specs"
+                            className="model-container"
+                            data-step="model"
+                            data-step-title="Choose Your Model"
+                          >
                             <div className="model-title">
                               <div className="text-block-5">
                                 Choose Your Model
@@ -323,8 +330,113 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
+                        <div
+                          id="MaterialSelect"
+                          className="model-container"
+                          data-step="material"
+                          data-step-title="Select Material"
+                        >
+                          <div className="model-title">
+                            <div className="text-block-5">Select Material</div>
+                          </div>
+                          <div className="model-types">
+                            <div role="list" className="collection-list-5">
+                              <div
+                                role="listitem"
+                                className="model-option material-option"
+                                data-fc-option=""
+                                data-fc-type="material"
+                                data-fc-id="hemptex"
+                                data-fc-name="Hemptex®"
+                              >
+                                <div className="sizetitle">Hemptex®</div>
+                                <div className="actual-size">
+                                  140gsm. One of a kind fully natural fabric for
+                                  flags. World&apos;s only flags made of Hemp.
+                                  High UV vastness. Most sustainable option in
+                                  the world. Every flag supports farming
+                                  communities in India.
+                                </div>
+                                <a
+                                  href="https://www.hemptex.earth/sustainability"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="material-learn-more"
+                                >
+                                  Learn More
+                                </a>
+                              </div>
+                              <div
+                                role="listitem"
+                                className="model-option material-option"
+                                data-fc-option=""
+                                data-fc-type="material"
+                                data-fc-id="ciclo"
+                                data-fc-name="CiCLO®"
+                              >
+                                <div className="sizetitle">CiCLO®</div>
+                                <div className="actual-size">
+                                  Biologisch afbreekbaar polyester doek (110
+                                  gr/m²) met een doorschijn van de print tot
+                                  98%.
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          id="deliverySection"
+                          className="bf-ds"
+                          data-step="delivery"
+                          data-step-title="Delivery Routing"
+                        >
+                          <h3 className="bf-dt">Delivery Routing</h3>
+                          <div className="bf-do">
+                            <div
+                              data-delivery="express"
+                              className="bf-dopt"
+                              data-fc-option=""
+                              data-fc-type="delivery"
+                              data-fc-id="express"
+                              data-fc-name="5 Days – NL Production (Interflag)"
+                            >
+                              <div className="bf-dn">
+                                <span>5 Days · NL Production (Interflag)</span>
+                                <span className="bf-bg bf-bge">€€</span>
+                              </div>
+                              <div className="bf-dd">
+                                CiCLO® sublimation — Interflag NL · 5 working
+                                days
+                              </div>
+                            </div>
+                            <div
+                              data-delivery="standard"
+                              className="bf-dopt bf-dsel bf-cost-effective"
+                              data-fc-option=""
+                              data-fc-type="delivery"
+                              data-fc-id="standard"
+                              data-fc-name="3 Weeks – Chinese Production"
+                            >
+                              <div className="bf-dn">
+                                <span>3 Weeks · Chinese Production</span>
+                                <span className="bf-bg bf-bgd">
+                                  € · Most cost-effective
+                                </span>
+                              </div>
+                              <div className="bf-dd">
+                                CiCLO® sublimation — Made in China · 3 weeks
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
                         {flag.sizes.length > 0 && (
-                          <div className="sepc-container">
+                          <div
+                            className="sepc-container"
+                            data-step="size"
+                            data-step-title="Select Size"
+                          >
                             <div className="spec-title">
                               <div className="text-block-5">Select Size</div>
                             </div>
@@ -361,7 +473,11 @@ export default async function CustomFlagDetail({
                         )}
 
                         {flag.pricings.length > 0 && (
-                          <>
+                          <div
+                            className="quantity-container"
+                            data-step="quantity"
+                            data-step-title="Quantity & Pricing"
+                          >
                             <div className="spec-quantity-title">
                               <div className="text-block-5">
                                 Quantity &amp; Pricing
@@ -475,11 +591,15 @@ export default async function CustomFlagDetail({
                                 Contact Us →
                               </Link>
                             </div>
-                          </>
+                          </div>
                         )}
 
                         {flag.configurations.length > 0 && (
-                          <div className="config-container">
+                          <div
+                            className="config-container"
+                            data-step="configuration"
+                            data-step-title="Configuration"
+                          >
                             <div className="config-title">
                               <div className="text-block-5">Configuration</div>
                             </div>
@@ -521,60 +641,98 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
-                        <div
-                          id="deliverySection"
-                          data-express-fee="15"
-                          className="bf-ds"
-                        >
-                          <h3 className="bf-dt">Delivery</h3>
-                          <div className="bf-do">
+                        {(() => {
+                          // Source of truth for prices = PDF Module 4. We
+                          // keep the DB accessories (which carry images +
+                          // descriptions) but override each price from the
+                          // PDF when the names match. Then we drop bare PDF
+                          // cards that duplicate a DB card with an image.
+                          //
+                          // Normalization is intentionally aggressive: strips
+                          // ALL non-alphanumerics so "Black-Cross-Base",
+                          // "Black Cross Base", and "Black  Cross  Base" all
+                          // collapse to the same key. Spelling variants are
+                          // canonicalized too ("gray" → "grey") so the DB's
+                          // "Water bag gray" matches the PDF's "Water Bag
+                          // Grey" instead of rendering as two cards.
+                          const norm = (s: string) =>
+                            s
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, " ")
+                              .replace(/\bgray\b/g, "grey")
+                              .trim();
+                          // Substring match catches DB entries that carry
+                          // brand prefixes or suffixes (e.g. "BF Black Cross
+                          // Base" → "Black Cross Base"). We pick the longest
+                          // PDF key contained in the DB name to avoid
+                          // matching "Bag" inside "Water Bag Grey".
+                          const pdfKeys = MODULE_4_ACCESSORIES.map((a) => ({
+                            key: norm(a.name),
+                            price: a.price,
+                          })).sort((a, b) => b.key.length - a.key.length);
+                          const matchPdfPrice = (
+                            dbName: string,
+                          ): number | undefined => {
+                            const k = norm(dbName);
+                            const exact = pdfKeys.find((p) => p.key === k);
+                            if (exact) return exact.price;
+                            const sub = pdfKeys.find((p) => k.includes(p.key));
+                            return sub?.price;
+                          };
+                          const dbAccessories: CustomFlagAccessory[] =
+                            flag.accessories.map((a) => {
+                              const pdfPrice = matchPdfPrice(a.name);
+                              if (pdfPrice === undefined) return a;
+                              return {
+                                ...a,
+                                price: `€${pdfPrice.toFixed(2)}`,
+                                discount: null,
+                                discountedPrice: null,
+                              };
+                            });
+                          // A PDF SKU is "covered" if any DB entry matches
+                          // it (either exactly or as a substring). Only the
+                          // truly uncovered ones get rendered as bare cards.
+                          const dbNorms = flag.accessories.map((a) =>
+                            norm(a.name),
+                          );
+                          const isCovered = (pdfName: string): boolean => {
+                            const p = norm(pdfName);
+                            return dbNorms.some(
+                              (d) => d === p || d.includes(p) || p.includes(d),
+                            );
+                          };
+                          const pdfMissing: CustomFlagAccessory[] =
+                            MODULE_4_ACCESSORIES.filter(
+                              (a) => !isCovered(a.name),
+                            ).map((a) => ({
+                              id: `pdf-${a.sku.toLowerCase()}`,
+                              name: a.name,
+                              slug: a.sku.toLowerCase(),
+                              imageUrl: null,
+                              price: `€${a.price.toFixed(2)}`,
+                              discount: null,
+                              discountedPrice: null,
+                              details: a.sku,
+                            }));
+                          const all = [...dbAccessories, ...pdfMissing];
+                          if (all.length === 0) return null;
+                          return (
                             <div
-                              data-delivery="standard"
-                              className="bf-dopt bf-dsel"
-                              data-fc-option=""
-                              data-fc-type="delivery"
-                              data-fc-id="standard"
-                              data-fc-name="Standard Production"
+                              className="accessories-container"
+                              data-step="accessories"
+                              data-step-title="Add Accessories"
                             >
-                              <div className="bf-dn">
-                                <span>Standard Production</span>
-                                <span className="bf-bg bf-bgd">Default</span>
+                              <div className="accessories-title">
+                                <div className="text-block-5">
+                                  Add Accessories
+                                </div>
                               </div>
-                              <div className="bf-dd">
-                                Premium route — Netherlands · 2–3 weeks
-                              </div>
-                            </div>
-                            <div
-                              data-delivery="express"
-                              className="bf-dopt"
-                              data-fc-option=""
-                              data-fc-type="delivery"
-                              data-fc-id="express"
-                              data-fc-name="Express Production"
-                              data-fc-price="15"
-                            >
-                              <div className="bf-dn">
-                                <span>Express Production</span>
-                                <span className="bf-bg bf-bge">Fast</span>
-                              </div>
-                              <div className="bf-dd">
-                                CiCLO® sublimation — NL Partner · 3–5 working
-                                days
-                              </div>
-                              <div className="bf-dp">+€15.00</div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {flag.accessories.length > 0 && (
-                          <div className="accessories-container">
-                            <div className="accessories-title">
-                              <div className="text-block-5">
-                                Add Accessories
-                              </div>
-                            </div>
-                            <div role="list" className="collection-list w-dyn-items">
-                                {flag.accessories.map((a) => (
+                              <div
+                                role="list"
+                                className="collection-list w-dyn-items"
+                              >
+                                {all.map((a) => (
                                   <div
                                     key={a.id}
                                     role="listitem"
@@ -583,9 +741,10 @@ export default async function CustomFlagDetail({
                                     <AccessoryCard accessory={a} />
                                   </div>
                                 ))}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         <div className="design-container">
                           <div className="design-title">
@@ -1103,6 +1262,7 @@ export default async function CustomFlagDetail({
 
         /* Custom Quantity: collapse the input + submit until the user
            opens the tile, mirroring the live design. */
+        #custom-quantity { margin-bottom: 12px; }
         #custom-quantity .custom-box {
           display: none;
         }
@@ -1141,12 +1301,340 @@ export default async function CustomFlagDetail({
         .more-image { cursor: pointer; transition: all .2s ease; border: 2px solid transparent; border-radius: 6px; }
         .more-image.is-active { border-color: #5D4EFF; box-shadow: 0 0 0 2px rgba(93,78,255,.3); }
 
+        /* Quantity tier cards in "not ready" state: customer hasn't picked
+           enough (model + material + routing + size) to know which price
+           module applies, so we show a "—" placeholder and grey the card
+           out so it can't be clicked yet. */
+        .spec-quantity-pricing-option.is-disabled {
+          opacity: 0.45;
+          pointer-events: none;
+          filter: grayscale(0.4);
+        }
+        .spec-quantity-pricing-option.is-disabled .quantityprice {
+          color: #b8aea7;
+        }
+        .spec-quantity-pricing-option.is-disabled .text-block-49,
+        .spec-quantity-pricing-option.is-disabled .discount {
+          visibility: hidden;
+        }
+
+        /* Material Select cards: inherit model-option look + Learn More CTA. */
+        .material-option { display: flex; flex-direction: column; gap: 8px; }
+        .material-option .material-learn-more {
+          align-self: flex-start;
+          margin-top: 8px;
+          padding: 6px 14px;
+          font-family: Spacegrotesk, Arial, sans-serif;
+          font-size: 12px;
+          font-weight: 600;
+          color: #5757DB;
+          background: rgba(87, 87, 219, 0.08);
+          border: 1px solid rgba(87, 87, 219, 0.4);
+          border-radius: 999px;
+          text-decoration: none;
+          transition: all 0.2s ease;
+        }
+        .material-option .material-learn-more:hover {
+          background: rgba(87, 87, 219, 0.16);
+          border-color: #5757DB;
+        }
+
+        /* Delivery Routing reveal: only visible after CiCLO® is picked. */
+        #deliverySection.is-hidden { display: none; }
+
+        /* Highlight the cost-effective Chinese option until the user picks
+           the alternative. The :has() rule below dims this marker when the
+           other (non-cost-effective) card becomes the active selection so
+           the chosen card stands alone. */
+        .bf-dopt.bf-cost-effective {
+          border-color: #2e8b57;
+          background-color: rgba(46, 139, 87, 0.05);
+        }
+        .bf-dopt.bf-cost-effective:hover {
+          border-color: #2e8b57;
+          box-shadow: 0 0 12px rgba(46, 139, 87, 0.35);
+        }
+        .bf-dopt.bf-cost-effective.selected {
+          border-color: #2e8b57;
+          background-color: rgba(46, 139, 87, 0.1);
+        }
+        /* When a non-cost-effective routing option is selected, reset the
+           cost-effective card back to neutral and hide its badge. */
+        .bf-do:has(.bf-dopt.selected:not(.bf-cost-effective))
+          .bf-cost-effective {
+          border-color: #e0e0e0;
+          background-color: transparent;
+        }
+        .bf-do:has(.bf-dopt.selected:not(.bf-cost-effective))
+          .bf-cost-effective:hover {
+          border-color: rgba(87, 87, 219, 0.5);
+          box-shadow: 0 0 12px rgba(87, 87, 219, 0.4);
+        }
+        .bf-do:has(.bf-dopt.selected:not(.bf-cost-effective))
+          .bf-cost-effective
+          .bf-bgd {
+          display: none;
+        }
+
         .show-detail { transition: transform 0.3s ease; cursor: pointer; }
         .show-detail:hover { transform: scale(1.03) translateY(-4px); }
         .details { visibility: hidden; max-height: 0; overflow: hidden; transition: max-height 0.3s ease, visibility 0.3s ease; }
         .details.active { visibility: visible; max-height: 500px; }
         .toggle-box { transform: rotate(180deg); transition: transform 0.3s ease; cursor: pointer; }
         .show-detail.active .toggle-box { transform: rotate(0deg); }
+
+        /* ===== Step accordion (fold-by-steps) ===================================
+           The Configurator client island moves each [data-step] section into a
+           single .bf-steps stack and wraps it in an identical .bf-step card
+           (heading > button toggle + collapsible region). All visual state
+           (complete / active-open / locked) is driven purely by classes on
+           .bf-step, so sizing & spacing can't drift per card.
+
+           Design tokens (defined once on .bf-steps):
+             --bf-radius  one border-radius      --bf-gap     one vertical gap
+             --bf-pad-x/y one padding scale       --bf-shadow  one shadow
+           Height is animated with the grid-template-rows 0fr→1fr trick so it
+           works with auto-height content (incl. the Custom Quantity reveal). */
+        .bf-steps {
+          --bf-radius: 14px;
+          --bf-pad-x: 18px;
+          --bf-pad-y: 16px;
+          --bf-gap: 12px;
+          --bf-shadow: 0 1px 2px rgba(44, 36, 33, 0.05);
+          --bf-border: #e7e2da;
+          --bf-accent: #5757db;
+          --bf-ink: #2c2421;
+          --bf-muted: #a89c93;
+
+          display: flex;
+          flex-direction: column;
+          gap: var(--bf-gap);
+          width: 100%;
+          max-width: 720px;
+          margin-inline: auto;
+          align-self: stretch;
+          min-width: 0;
+        }
+        /* Every card: one width, one radius, one shadow. box-sizing keeps the
+           border inside the shared width so all cards align edge-to-edge. */
+        .bf-step {
+          width: 100%;
+          box-sizing: border-box;
+          border: 1px solid var(--bf-border);
+          border-radius: var(--bf-radius);
+          background: #fff;
+          box-shadow: var(--bf-shadow);
+          transition: border-color 0.25s ease, box-shadow 0.25s ease,
+            opacity 0.25s ease;
+        }
+        .bf-step.is-open {
+          border-color: var(--bf-accent);
+          box-shadow: 0 0 0 3px rgba(87, 87, 219, 0.08);
+        }
+        .bf-step-heading { margin: 0; font-size: inherit; font-weight: inherit; }
+        .bf-step-head {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          width: 100%;
+          box-sizing: border-box;
+          padding: var(--bf-pad-y) var(--bf-pad-x);
+          background: transparent;
+          border: none;
+          border-radius: var(--bf-radius);
+          text-align: left;
+          font-family: inherit;
+          cursor: pointer;
+          transition: background 0.2s ease;
+        }
+        .bf-step-head:hover {
+          background: rgba(87, 87, 219, 0.04);
+        }
+        .bf-step-head:focus-visible {
+          outline: 2px solid var(--bf-accent);
+          outline-offset: -2px;
+        }
+
+        /* Flag-pennant step marker: a pole (::before) flying a swallowtail
+           pennant (::after) that carries the step number. Pseudo-elements sit
+           at z-index:-1 inside the badge's own stacking context, so the digit /
+           ✓ (the element's text) always paints on top. Same ~28px footprint as
+           the old circle, so the header layout is untouched. */
+        .bf-step-num {
+          flex: 0 0 auto;
+          position: relative;
+          z-index: 0;
+          width: 30px;
+          height: 28px;
+          padding-left: 3px;
+          box-sizing: border-box;
+          color: var(--bf-muted);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+          font-weight: 700;
+          line-height: 1;
+          transition: color 0.25s ease;
+        }
+        /* Pole */
+        .bf-step-num::before {
+          content: "";
+          position: absolute;
+          z-index: -1;
+          left: 2px;
+          top: 1px;
+          width: 3px;
+          height: 26px;
+          border-radius: 2px;
+          background: #d8cfc4;
+          transition: background 0.25s ease;
+        }
+        /* Pennant — rectangle with a swallowtail notch cut into the fly edge */
+        .bf-step-num::after {
+          content: "";
+          position: absolute;
+          z-index: -1;
+          left: 4px;
+          top: 4px;
+          width: 23px;
+          height: 20px;
+          background: #f0ebe3;
+          clip-path: polygon(0 0, 100% 0, 80% 50%, 100% 100%, 0 100%);
+          transform-origin: 0 50%;
+          transition: background 0.25s ease, transform 0.25s ease;
+        }
+        /* Active (open, not yet done): tint the pennant + ink so the live step
+           reads as "you are here" without changing size. */
+        .bf-step.is-open:not(.is-complete) .bf-step-num { color: var(--bf-accent); }
+        .bf-step.is-open:not(.is-complete) .bf-step-num::after {
+          background: rgba(87, 87, 219, 0.16);
+        }
+        /* Complete: pole + pennant fill accent, ✓ goes white. The subtle
+           scale-up gives the flag a gentle "raised" beat on completion. */
+        .bf-step.is-complete .bf-step-num { color: #fff; }
+        .bf-step.is-complete .bf-step-num::before { background: var(--bf-accent); }
+        .bf-step.is-complete .bf-step-num::after {
+          background: var(--bf-accent);
+          transform: scale(1.06);
+        }
+
+        .bf-step-titles {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .bf-step-title {
+          font-size: 16px;
+          font-weight: 700;
+          line-height: 1.25;
+          color: var(--bf-ink);
+        }
+        .bf-step-summary {
+          font-size: 13px;
+          font-weight: 600;
+          line-height: 1.3;
+          color: var(--bf-accent);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .bf-step-summary:empty { display: none; }
+
+        /* Fixed right-aligned control column so Edit/chevron/lock line up
+           across every card regardless of state. */
+        .bf-step-control {
+          flex: 0 0 auto;
+          margin-left: auto;
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 10px;
+        }
+        .bf-step-chev {
+          display: inline-flex;
+          line-height: 0;
+          color: var(--bf-muted);
+          transition: transform 0.25s ease, color 0.25s ease;
+        }
+        /* Flag faces right when collapsed; flips to face left when open. */
+        .bf-step.is-open .bf-step-chev {
+          transform: scaleX(-1);
+          color: var(--bf-accent);
+        }
+
+        .bf-step-body {
+          display: grid;
+          grid-template-rows: 0fr;
+          transition: grid-template-rows 0.25s ease;
+        }
+        .bf-step.is-open .bf-step-body { grid-template-rows: 1fr; }
+        .bf-step-body-inner {
+          overflow: hidden;
+          min-width: 0;
+          opacity: 0;
+          transition: opacity 0.2s ease;
+        }
+        .bf-step.is-open .bf-step-body-inner { opacity: 1; }
+        .bf-step-body-inner > * { padding: 0 var(--bf-pad-x) var(--bf-pad-x); }
+
+        /* Neutralise the bundled Webflow fixed widths (e.g. 584px) so step
+           content can never dictate card width. */
+        .bf-step .spec-is_enterprise,
+        .bf-step .spec-custom-quantity-pricing-option,
+        .bf-step #custom-quantity {
+          width: 100%;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+
+        /* Model / Material / Size option grids: the bundled markup nests a grid
+           (.model-types / .spec-types) around another grid (.collection-list-5),
+           leaving the option cards pinned at a fixed 184px and dead space on the
+           right. Flatten the outer wrapper to a full-width block, make the inner
+           list the single responsive grid, and let the cards fill their tracks
+           evenly. */
+        .bf-step .model-types,
+        .bf-step .spec-types {
+          display: block;
+          width: 100%;
+          margin-bottom: 0;
+        }
+        .bf-step .collection-list-5 {
+          width: 100%;
+          grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        }
+        .bf-step .model-option,
+        .bf-step .spec-option {
+          width: 100%;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+
+        /* The accordion header carries the step title, so hide the original
+           in-section titles to avoid duplication. */
+        .bf-step .model-title,
+        .bf-step .spec-title,
+        .bf-step .spec-quantity-title,
+        .bf-step .config-title,
+        .bf-step .accessories-title,
+        .bf-step .design-title,
+        .bf-step .bf-dt { display: none; }
+
+        /* Design block is rendered directly (not an accordion step); keep it
+           aligned with the step stack width. */
+        .product-container > .design-container {
+          width: 100%;
+          max-width: 720px;
+          margin-inline: auto;
+        }
+
+        @media screen and (max-width: 600px) {
+          .bf-steps { --bf-pad-x: 14px; --bf-pad-y: 14px; }
+          .bf-step-title { font-size: 15px; }
+        }
       `}</style>
     </div>
   );

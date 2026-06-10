@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import {
+  resolveModule,
+  toShape,
+  toSize,
+  getTierPrice,
+  type ModuleKey,
+} from "@/lib/pricing-modules";
+import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 /**
  * Client island that wires up the configurator interactions:
@@ -25,13 +33,19 @@ export default function Configurator({
 
     const cleanups: Array<() => void> = [];
 
-    function bindSingleSelect(selector: string) {
+    // `groupRoot` scopes the single-select to the whole configurator instead
+    // of the option's direct parent. Needed for the quantity tiers, where the
+    // preset cards live in `.collection-list-8` but `#custom-quantity` is a
+    // sibling one level up — otherwise selecting a preset can't clear the
+    // custom card's highlight (and vice-versa), leaving two cards "selected".
+    function bindSingleSelect(selector: string, groupRoot = false) {
       const nodes = root!.querySelectorAll<HTMLElement>(selector);
       nodes.forEach((option) => {
         const handler = () => {
-          const parent =
-            option.parentElement ??
-            (option.closest(selector) as HTMLElement | null);
+          const parent = groupRoot
+            ? root!
+            : option.parentElement ??
+              (option.closest(selector) as HTMLElement | null);
           if (!parent) return;
           parent
             .querySelectorAll<HTMLElement>(selector)
@@ -61,10 +75,184 @@ export default function Configurator({
 
     bindSingleSelect(".model-option");
     bindSingleSelect(".spec-option");
-    bindSingleSelect(".spec-quantity-pricing-option");
+    bindSingleSelect(".spec-quantity-pricing-option", true);
     bindSingleSelect(".config-options");
     bindSingleSelect(".bf-dopt");
     bindSingleToggle(".design-option");
+
+    // Custom Quantity input + Submit are only shown while that card is the
+    // active quantity selection. A CSS rule covers this, but Webflow's
+    // `.w-form` handling can re-reveal the box, so we also enforce it with an
+    // inline style (which always wins) keyed off the `.selected` state.
+    const customQty = root.querySelector<HTMLElement>("#custom-quantity");
+    const customBox = customQty?.querySelector<HTMLElement>(".custom-box");
+    if (customQty && customBox) {
+      const syncCustomBox = () => {
+        customBox.style.display = customQty.classList.contains("selected")
+          ? "flex"
+          : "none";
+      };
+      syncCustomBox();
+      root
+        .querySelectorAll<HTMLElement>(".spec-quantity-pricing-option")
+        .forEach((opt) => {
+          // Defer so bindSingleSelect has updated `.selected` first.
+          const handler = () => queueMicrotask(syncCustomBox);
+          opt.addEventListener("click", handler);
+          cleanups.push(() => opt.removeEventListener("click", handler));
+        });
+    }
+
+    // Material Select → Delivery Routing reveal:
+    //  - Hemptex® locks delivery to 3 weeks (NL) and hides the routing step.
+    //  - CiCLO® reveals the routing step so the user can pick.
+    // Default to hidden until the user picks a material. The QuoteWidget owns
+    // the delivery state in React — here we only toggle DOM visibility.
+    const deliverySection =
+      root.querySelector<HTMLElement>("#deliverySection");
+    if (deliverySection) deliverySection.classList.add("is-hidden");
+    root
+      .querySelectorAll<HTMLElement>(".material-option")
+      .forEach((option) => {
+        const handler = () => {
+          if (!deliverySection) return;
+          const id = option.getAttribute("data-fc-id");
+          if (id === "ciclo") {
+            deliverySection.classList.remove("is-hidden");
+          } else {
+            deliverySection.classList.add("is-hidden");
+            // Clear any prior delivery selection so re-entering CiCLO starts
+            // fresh (the cost-effective card retains its bf-dsel default look).
+            deliverySection
+              .querySelectorAll<HTMLElement>(".bf-dopt.selected")
+              .forEach((el) => el.classList.remove("selected"));
+          }
+        };
+        option.addEventListener("click", handler);
+        cleanups.push(() => option.removeEventListener("click", handler));
+      });
+
+    // ----- Dynamic pricing sync ----------------------------------------------
+    //  Prices on the quantity tier cards reflect the price module determined
+    //  by (material, delivery routing) × (model, size). When any of these
+    //  change, rewrite each tier card's data-fc-price + visible price so the
+    //  QuoteWidget (which reads `data-fc-price` on click) and the custom
+    //  quantity computation both pick up the right number.
+    //
+    //  The original DB prices stay in place as the fallback (we cache them
+    //  on first sync so we can restore on reset).
+    const tierCards = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        '.spec-quantity-pricing-option[data-fc-type="pricing"]',
+      ),
+    );
+
+    const formatEuro = (n: number) =>
+      `€${n.toLocaleString("en-IE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const readSelectedAttr = (
+      selector: string,
+      attr: string,
+    ): string | null => {
+      const el = root!.querySelector<HTMLElement>(`${selector}.selected`);
+      return el?.getAttribute(attr) ?? null;
+    };
+
+    const syncPrices = () => {
+      const materialId = readSelectedAttr(".material-option", "data-fc-id");
+      const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
+      // Model = the selected `.model-option` that is NOT also a material card.
+      const modelEl = Array.from(
+        root!.querySelectorAll<HTMLElement>(".model-option.selected"),
+      ).find((el) => !el.classList.contains("material-option"));
+      const modelName = modelEl?.getAttribute("data-fc-name") ?? null;
+      const sizeEl = root!.querySelector<HTMLElement>(
+        ".spec-option.selected",
+      );
+      const sizeName = sizeEl?.getAttribute("data-fc-name") ?? null;
+      const sizeMini =
+        sizeEl?.querySelector<HTMLElement>(".actual-size")?.textContent ?? null;
+
+      const moduleKey: ModuleKey | null = resolveModule(materialId, deliveryId);
+      const shape = toShape(modelName);
+      // Try name/mini-label matching first; fall back to ordinal position
+      // (1st rendered size = small, 2nd = medium, 3rd = large) so DB labels
+      // like "60x240cm" still resolve.
+      let size = toSize(sizeName, sizeMini);
+      if (!size && sizeEl) {
+        const sizes = Array.from(
+          root!.querySelectorAll<HTMLElement>(".spec-option"),
+        );
+        const idx = sizes.indexOf(sizeEl);
+        if (idx === 0) size = "small";
+        else if (idx === 1) size = "medium";
+        else if (idx === 2) size = "large";
+      }
+
+      // Update each tier card. We only show a real price when ALL inputs
+      // (material, routing-if-CiCLO, model shape, size) are known — otherwise
+      // the card is shown disabled with no price so the customer doesn't
+      // anchor on a stale or generic number.
+      //
+      // getTierPrice() snaps to the largest tier ≤ requested quantity so
+      // non-canonical DB tiers (e.g. 3, 20) still resolve to a sensible
+      // price from the PDF table.
+      const ready = !!(moduleKey && shape && size);
+      tierCards.forEach((card) => {
+        const qty = parseInt(
+          card.getAttribute("data-fc-quantity")?.match(/(\d+)/)?.[1] ?? "0",
+          10,
+        );
+        const labelEl = card.querySelector<HTMLElement>(".quantityprice");
+
+        const price =
+          ready && qty > 0
+            ? getTierPrice(moduleKey!, shape!, size!, qty)
+            : null;
+
+        if (price !== null) {
+          card.setAttribute("data-fc-price", price.toFixed(2));
+          if (labelEl) labelEl.textContent = formatEuro(price);
+          card.classList.remove("is-disabled");
+        } else {
+          card.removeAttribute("data-fc-price");
+          if (labelEl) labelEl.textContent = "—";
+          card.classList.add("is-disabled");
+        }
+      });
+
+      // If a tier is already selected, notify the QuoteWidget so it re-reads
+      // the new price. A native click would also re-run the visual selector,
+      // which is a no-op since `.selected` is already set.
+      const selectedTier = root!.querySelector<HTMLElement>(
+        ".spec-quantity-pricing-option.selected",
+      );
+      if (selectedTier) {
+        selectedTier.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+      }
+    };
+
+    // Bind the sync to anything that can change a relevant input.
+    const syncTriggers: HTMLElement[] = [
+      ...Array.from(root.querySelectorAll<HTMLElement>(".material-option")),
+      ...Array.from(root.querySelectorAll<HTMLElement>(".bf-dopt")),
+      ...Array.from(root.querySelectorAll<HTMLElement>(".model-option")),
+      ...Array.from(root.querySelectorAll<HTMLElement>(".spec-option")),
+    ];
+    syncTriggers.forEach((el) => {
+      // Defer to the next microtask so the bindSingleSelect handler runs
+      // first and `.selected` is up to date when we read it.
+      const handler = () => queueMicrotask(syncPrices);
+      el.addEventListener("click", handler);
+      cleanups.push(() => el.removeEventListener("click", handler));
+    });
+
+    // Initial pass on mount: nothing is selected yet, so this immediately
+    // greys out the tier cards and replaces server-rendered prices with "—"
+    // until the customer has chosen model + material + (routing) + size.
+    syncPrices();
 
     const imageContainer = root.querySelector<HTMLElement>(".image-container");
     const thumbs = Array.from(
@@ -156,6 +344,299 @@ export default function Configurator({
       trigger.addEventListener("click", handler);
       cleanups.push(() => trigger.removeEventListener("click", handler));
     });
+
+    // ----- Step accordion (fold-by-steps) ------------------------------------
+    //  Each server-rendered [data-step] section is wrapped in a collapsible
+    //  .bf-step (clickable header + animated body). Behaviour:
+    //   - Accordion: one step open at a time.
+    //   - Auto-advance: making a single-select choice collapses the current
+    //     step and opens the next *visible* one (skips the delivery step when
+    //     it's hidden for Hemptex®).
+    //   - Header shows a live summary of the chosen option + a ✓ once complete.
+    //  Multi-select steps (Accessories) and the optional Design step never
+    //  auto-advance.
+    const stepEls = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-step]"),
+    );
+    if (stepEls.length > 0) {
+      type Step = {
+        type: string;
+        wrapper: HTMLElement;
+        head: HTMLButtonElement;
+        numEl: HTMLElement;
+        summaryEl: HTMLElement;
+      };
+      const steps: Step[] = [];
+      // Accessory quantities arrive via a window CustomEvent (AccessoryCard's
+      // React state — the source of truth at click time, since the
+      // `.accessory-qty` DOM text lags one render behind and a card-tap toggle
+      // doesn't match the onSelect click selector). Keyed by accessory id so a
+      // later deselect (qty 0) correctly drops the total back down.
+      const accessoryQtys = new Map<string, number>();
+      const SINGLE_SELECT = new Set([
+        "model",
+        "material",
+        "delivery",
+        "size",
+        "quantity",
+        "configuration",
+      ]);
+
+      // Record each section's original DOM position *before* we move anything,
+      // so the cleanup can put the markup back exactly as it was. Without this,
+      // a remount (React Strict Mode in dev runs effects twice) would re-wrap
+      // the already-wrapped sections, nesting the accordion inside itself.
+      const originalPositions = stepEls.map((el) => ({
+        el,
+        parent: el.parentElement,
+        next: el.nextSibling,
+      }));
+
+      // Move every step into one dedicated stack container. `.product-container`
+      // is `display:flex; align-items:flex-start`, which sizes each child to its
+      // own content width — the source of the uneven card widths. Our own
+      // container stretches all cards to a single width and owns the gap token.
+      const stepsContainer = document.createElement("div");
+      stepsContainer.className = "bf-steps";
+      stepEls[0].parentElement?.insertBefore(stepsContainer, stepEls[0]);
+
+      // Unwrap on cleanup: move each section back to its original parent/position
+      // (reverse order so recorded next-siblings are already restored) and drop
+      // the generated container + wrappers. Keeps the effect idempotent across
+      // remounts.
+      cleanups.push(() => {
+        for (let i = originalPositions.length - 1; i >= 0; i--) {
+          const { el, parent, next } = originalPositions[i];
+          parent?.insertBefore(el, next);
+        }
+        stepsContainer.remove();
+      });
+
+      stepEls.forEach((content, i) => {
+        const type = content.getAttribute("data-step") ?? "";
+        const title = content.getAttribute("data-step-title") ?? "";
+        const headId = `bf-step-head-${i}`;
+        const panelId = `bf-step-panel-${i}`;
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "bf-step";
+
+        // Heading > button is the ARIA APG accordion pattern: a real heading
+        // for document structure, with a button as the interactive toggle.
+        const heading = document.createElement("h3");
+        heading.className = "bf-step-heading";
+
+        const head = document.createElement("button");
+        head.type = "button";
+        head.className = "bf-step-head";
+        head.id = headId;
+        head.setAttribute("aria-controls", panelId);
+        head.setAttribute("aria-expanded", "false");
+
+        const numEl = document.createElement("span");
+        numEl.className = "bf-step-num";
+        numEl.setAttribute("aria-hidden", "true");
+
+        const titles = document.createElement("span");
+        titles.className = "bf-step-titles";
+        const titleEl = document.createElement("span");
+        titleEl.className = "bf-step-title";
+        titleEl.textContent = title;
+        const summaryEl = document.createElement("span");
+        summaryEl.className = "bf-step-summary";
+        titles.append(titleEl, summaryEl);
+
+        // Right-aligned control column: flag icon that points right when
+        // closed and flips to point left when open.
+        const control = document.createElement("span");
+        control.className = "bf-step-control";
+        const chev = document.createElement("span");
+        chev.className = "bf-step-chev";
+        chev.setAttribute("aria-hidden", "true");
+        // Flag icon (pole + pennant) — faces right when collapsed, flips to
+        // face left when the step is open.
+        chev.innerHTML =
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
+          'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+          'stroke-linejoin="round"><path d="M5 21V4"/>' +
+          '<path d="M5 4h11l-2.5 3.5L16 11H5z" fill="currentColor" ' +
+          'stroke="none"/></svg>';
+        control.append(chev);
+
+        head.append(numEl, titles, control);
+        heading.appendChild(head);
+
+        const body = document.createElement("div");
+        body.className = "bf-step-body";
+        body.id = panelId;
+        body.setAttribute("role", "region");
+        body.setAttribute("aria-labelledby", headId);
+        const inner = document.createElement("div");
+        inner.className = "bf-step-body-inner";
+        body.appendChild(inner);
+
+        inner.appendChild(content);
+        wrapper.append(heading, body);
+        stepsContainer.appendChild(wrapper);
+
+        steps.push({ type, wrapper, head, numEl, summaryEl });
+      });
+
+      const isHidden = (s: Step) => s.wrapper.style.display === "none";
+      const openStep = (idx: number) =>
+        steps.forEach((s, i) => {
+          const open = i === idx;
+          s.wrapper.classList.toggle("is-open", open);
+          s.head.setAttribute("aria-expanded", String(open));
+        });
+      const nextVisible = (from: number) => {
+        for (let i = from + 1; i < steps.length; i++) {
+          if (!isHidden(steps[i])) return i;
+        }
+        return -1;
+      };
+
+      const q = (sel: string) => root.querySelector<HTMLElement>(sel);
+      const summarize = (s: Step): string => {
+        switch (s.type) {
+          case "model": {
+            const el = Array.from(
+              root.querySelectorAll<HTMLElement>(".model-option.selected"),
+            ).find((e) => !e.classList.contains("material-option"));
+            return el?.getAttribute("data-fc-name") ?? "";
+          }
+          case "material":
+            return q(".material-option.selected")?.getAttribute("data-fc-name") ?? "";
+          case "delivery":
+            return q(".bf-dopt.selected")?.getAttribute("data-fc-name") ?? "";
+          case "size":
+            return q(".spec-option.selected")?.getAttribute("data-fc-name") ?? "";
+          case "quantity": {
+            const custom = q("#custom-quantity.selected");
+            if (custom) {
+              const v = custom
+                .querySelector<HTMLInputElement>(".quantity-input")
+                ?.value.trim();
+              if (v) return `${v}×`;
+            }
+            const tier = q(
+              ".spec-quantity-pricing-option.selected:not(#custom-quantity)",
+            );
+            const qty =
+              tier?.getAttribute("data-fc-quantity") ||
+              tier?.querySelector(".quantitycount")?.textContent?.trim();
+            return qty ?? "";
+          }
+          case "configuration":
+            return q(".config-options.selected")?.getAttribute("data-fc-name") ?? "";
+          case "accessories": {
+            let total = 0;
+            for (const v of accessoryQtys.values()) total += v;
+            // Fallback to the DOM count before any change event has fired
+            // (e.g. a cart restored with accessories pre-selected).
+            if (total === 0) {
+              total = Array.from(
+                root.querySelectorAll<HTMLElement>(".accessory-qty"),
+              ).reduce(
+                (sum, el) => sum + (parseInt(el.textContent ?? "0", 10) || 0),
+                0,
+              );
+            }
+            return total > 0 ? `${total} added` : "";
+          }
+          case "design": {
+            const el = q(".design-option.selected");
+            if (!el) return "";
+            return (
+              el.getAttribute("data-fc-name") ??
+              el.querySelector(".text-block-15")?.textContent?.trim() ??
+              ""
+            );
+          }
+          default:
+            return "";
+        }
+      };
+
+      const refresh = () => {
+        let visN = 0;
+        // Every step is freely clickable — completeness is enforced only by
+        // the QuoteWidget's "Next Step" gate, not by locking steps here.
+        steps.forEach((s) => {
+          const hidden = isHidden(s);
+          if (!hidden) visN += 1;
+          const sum = summarize(s);
+          const complete = sum.length > 0;
+          s.summaryEl.textContent = sum;
+          s.wrapper.classList.toggle("is-complete", complete);
+          s.numEl.textContent = complete ? "✓" : String(visN);
+        });
+      };
+
+      const deliveryStep = steps.find((s) => s.type === "delivery");
+      const syncDeliveryVisibility = () => {
+        if (!deliveryStep) return;
+        const hidden = deliverySection?.classList.contains("is-hidden") ?? true;
+        deliveryStep.wrapper.style.display = hidden ? "none" : "";
+      };
+
+      steps.forEach((s, i) => {
+        const handler = () => {
+          const open = s.wrapper.classList.contains("is-open");
+          openStep(open ? -1 : i);
+        };
+        s.head.addEventListener("click", handler);
+        cleanups.push(() => s.head.removeEventListener("click", handler));
+      });
+
+      const onSelect = (e: Event) => {
+        const target = e.target as HTMLElement;
+        const opt = target.closest(
+          "[data-fc-option], #custom-quantity, .accessory-step, .quantity-submit",
+        );
+        if (!opt) return;
+        const stepWrapper = target.closest<HTMLElement>(".bf-step");
+        // Defer so bindSingleSelect / material reveal handlers run first and
+        // the .selected state we read here is up to date.
+        queueMicrotask(() => {
+          syncDeliveryVisibility();
+          refresh();
+          if (!stepWrapper) return;
+          const idx = steps.findIndex((s) => s.wrapper === stepWrapper);
+          if (idx < 0) return;
+          if (
+            SINGLE_SELECT.has(steps[idx].type) &&
+            summarize(steps[idx]).length > 0
+          ) {
+            const n = nextVisible(idx);
+            if (n >= 0) openStep(n);
+          }
+        });
+      };
+      root.addEventListener("click", onSelect);
+      cleanups.push(() => root.removeEventListener("click", onSelect));
+
+      // The Accessories step is multi-select and its tiles are React-owned
+      // (AccessoryCard), so neither bindSingleSelect nor the onSelect click
+      // path reliably reflects its quantity. Listen to the card's broadcast
+      // instead and refresh the moment any accessory qty changes — so the step
+      // lights up (✓) on the first piece added and dims again at zero.
+      const onAccessoryChange = (e: Event) => {
+        const detail = (e as CustomEvent<AccessoryChange>).detail;
+        if (!detail) return;
+        accessoryQtys.set(detail.id, detail.quantity);
+        refresh();
+      };
+      window.addEventListener(ACCESSORY_EVENT, onAccessoryChange);
+      cleanups.push(() =>
+        window.removeEventListener(ACCESSORY_EVENT, onAccessoryChange),
+      );
+
+      syncDeliveryVisibility();
+      refresh();
+      const firstVisible = steps.findIndex((s) => !isHidden(s));
+      openStep(firstVisible >= 0 ? firstVisible : 0);
+    }
 
     return () => cleanups.forEach((fn) => fn());
   }, []);

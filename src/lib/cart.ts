@@ -52,6 +52,7 @@ export type CustomCartItem = {
   quantity: number;
   selections: {
     model: CartOption | null;
+    material?: CartOption | null;
     size: CartOption | null;
     pricing: CartOption | null;
     configuration: CartOption | null;
