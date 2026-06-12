@@ -11,6 +11,7 @@ import {
 import Configurator from "./Configurator";
 import QuoteWidget from "./QuoteWidget";
 import AccessoryCard from "./AccessoryCard";
+import DownloadTemplate from "./DownloadTemplate";
 import { MODULE_4_ACCESSORIES } from "@/lib/pricing-modules";
 import type { CustomFlagAccessory } from "@/lib/shop";
 
@@ -753,23 +754,7 @@ export default async function CustomFlagDetail({
                             </div>
                           </div>
                           <div className="design-types">
-                            <div id="file-1" className="design-option">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={ICONS.designTemplate}
-                                loading="lazy"
-                                alt=""
-                                className="image-5"
-                              />
-                              <div>
-                                <div className="text-block-15">
-                                  Download Template
-                                </div>
-                                <div className="text-block-16">
-                                  AI, PSD, PDF formats
-                                </div>
-                              </div>
-                            </div>
+                            <DownloadTemplate iconSrc={ICONS.designTemplate} />
                             <div
                               className="design-option"
                               data-fc-option=""
@@ -1182,6 +1167,12 @@ export default async function CustomFlagDetail({
         }
         .design-option .image-5 {
           max-width: 32px; max-height: 32px;
+        }
+        /* Two equal, fixed-size tiles in the row; full-width when they stack
+           on mobile (the bundled CSS switches .design-types to column). */
+        .design-types > .design-option {
+          flex: 1 1 0;
+          min-width: 0;
         }
         .quanitity-box .image-6 {
           max-height: 24px; width: auto; height: auto;
