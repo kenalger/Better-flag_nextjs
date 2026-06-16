@@ -38,6 +38,12 @@ export type RtbCartItem = {
   unitPrice: number;
   currency: string;
   quantity: number;
+  /** Catalog SKU code from skus.sku_code. Optional so legacy cart lines
+   *  (loaded before this field existed) still load. See skills/skuSetup.md. */
+  catalogSku?: string | null;
+  /** Per-piece shipping weight in integer grams. Optional same reason as
+   *  catalogSku. See skills/unit_measurement.md. */
+  weightGrams?: number | null;
 };
 
 export type CustomCartItem = {
@@ -83,6 +89,12 @@ export type CustomCartItem = {
     url: string;
     name: string;
   } | null;
+  /** Catalog SKU computed at Add-to-Cart by buildCatalogSku(). Optional so
+   *  legacy cart lines still load. See skills/skuSetup.md. */
+  catalogSku?: string | null;
+  /** Per-flag shipping weight in integer grams (NOT multiplied by quantity).
+   *  Optional same reason as catalogSku. See skills/unit_measurement.md. */
+  weightGrams?: number | null;
 };
 
 export type CartItem = RtbCartItem | CustomCartItem;
@@ -203,4 +215,20 @@ export const CART_OPEN_EVENT = "bf-cart-open";
 export function openCart() {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(CART_OPEN_EVENT));
+}
+
+/**
+ * Σ per-piece weight × quantity across all cart lines, in integer grams.
+ *
+ * Missing / null line weights contribute 0 — per locked Decision #4 in
+ * skills/weightAndShipping.md ("treat missing as 0 g"). Server logs a
+ * console.warn for visibility when this path is hit at checkout time.
+ */
+export function cartTotalGrams(items: CartItem[]): number {
+  let total = 0;
+  for (const item of items) {
+    const perUnit = item.weightGrams ?? 0;
+    total += perUnit * item.quantity;
+  }
+  return total;
 }

@@ -178,6 +178,13 @@ export type ProductSku = {
   id: string;
   name: string;
   slug: string;
+  /** Catalog SKU code (e.g. "BF-001-RED-M"). Whatever the Webflow editor
+   *  typed into the `sku` field. Null on legacy rows that predate
+   *  populated SKUs. */
+  skuCode: string | null;
+  /** Shipping weight per piece, integer grams. Null until populated in
+   *  Webflow. See skills/unit_measurement.md. */
+  weightGrams: number | null;
   priceValue: number | null;
   priceCurrency: string;
   mainImageUrl: string | null;
@@ -207,7 +214,9 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail | nu
 
   const { data: skus, error: skuErr } = await supabase
     .from("skus")
-    .select("id, name, slug, price_value, price_currency, main_image_url, more_image_urls")
+    .select(
+      "id, name, slug, sku_code, weight_grams, price_value, price_currency, main_image_url, more_image_urls",
+    )
     .eq("product_id", product.id)
     .order("price_value", { ascending: true });
   if (skuErr) throw new Error(`getProductBySlug.skus: ${skuErr.message}`);
@@ -223,6 +232,8 @@ export async function getProductBySlug(slug: string): Promise<ProductDetail | nu
       id: s.id,
       name: s.name,
       slug: s.slug,
+      skuCode: s.sku_code,
+      weightGrams: s.weight_grams,
       priceValue: s.price_value,
       priceCurrency: s.price_currency ?? "EUR",
       mainImageUrl: s.main_image_url,
@@ -282,6 +293,11 @@ export type CustomFlagSize = {
   slug: string;
   miniLabel: string | null;
   imageUrl: string | null;
+  /** Shipping weight per piece, integer grams. Null until populated in
+   *  Webflow. For Beach Flag sizes the canonical values come from
+   *  BEACH_FLAG_WEIGHTS_GRAMS in pricing-modules.ts, not from this column.
+   *  See skills/unit_measurement.md. */
+  weightGrams: number | null;
 };
 
 export type CustomFlagPricing = {
@@ -322,6 +338,12 @@ export type CustomFlagAccessory = {
   discount: string | null;
   discountedPrice: string | null;
   details: string | null;
+  /** Catalog SKU (e.g. "ACC-BASE-BLK"). Null until populated in Webflow.
+   *  See skills/skuSetup.md. */
+  skuCode: string | null;
+  /** Shipping weight per piece, integer grams. Null until populated in
+   *  Webflow. See skills/unit_measurement.md. */
+  weightGrams: number | null;
 };
 
 export type CustomFlagDetail = {
@@ -378,7 +400,9 @@ export async function getCustomFlagBySlug(
     sizeIds.length
       ? supabase
           .from("custom_flag_sizes")
-          .select("id, name, slug, mini_label, size_image_url, created_at")
+          .select(
+            "id, name, slug, mini_label, size_image_url, weight_grams, created_at",
+          )
           .in("id", sizeIds)
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
@@ -406,7 +430,9 @@ export async function getCustomFlagBySlug(
     accIds.length
       ? supabase
           .from("accessories")
-          .select("id, name, slug, image_url, price, discount, discounted_price, details, created_at")
+          .select(
+            "id, name, slug, image_url, price, discount, discounted_price, details, sku_code, weight_grams, created_at",
+          )
           .in("id", accIds)
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: [], error: null }),
@@ -453,6 +479,7 @@ export async function getCustomFlagBySlug(
         slug: s.slug,
         miniLabel: s.mini_label,
         imageUrl: s.size_image_url,
+        weightGrams: s.weight_grams,
       }))
       .sort((a, b) => sizeRank(a.miniLabel, a.name) - sizeRank(b.miniLabel, b.name)),
     pricings: (pricingsRes.data ?? [])
@@ -495,6 +522,8 @@ export async function getCustomFlagBySlug(
         discount: a.discount,
         discountedPrice: a.discounted_price,
         details: a.details,
+        skuCode: a.sku_code,
+        weightGrams: a.weight_grams,
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };

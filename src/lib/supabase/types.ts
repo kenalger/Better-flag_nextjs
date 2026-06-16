@@ -22,9 +22,11 @@ export type Database = {
           image_url: string | null;
           name: string;
           price: string | null;
+          sku_code: string | null;
           slug: string;
           updated_at: string;
           webflow_id: string | null;
+          weight_grams: number | null;
         };
         Insert: {
           created_at?: string;
@@ -35,9 +37,11 @@ export type Database = {
           image_url?: string | null;
           name: string;
           price?: string | null;
+          sku_code?: string | null;
           slug: string;
           updated_at?: string;
           webflow_id?: string | null;
+          weight_grams?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["accessories"]["Insert"]>;
         Relationships: [];
@@ -190,6 +194,7 @@ export type Database = {
           slug: string;
           updated_at: string;
           webflow_id: string | null;
+          weight_grams: number | null;
         };
         Insert: {
           created_at?: string;
@@ -200,6 +205,7 @@ export type Database = {
           slug: string;
           updated_at?: string;
           webflow_id?: string | null;
+          weight_grams?: number | null;
         };
         Update: Partial<
           Database["public"]["Tables"]["custom_flag_sizes"]["Insert"]
@@ -471,6 +477,7 @@ export type Database = {
           updated_at: string;
           webflow_id: string | null;
           weight: number | null;
+          weight_grams: number | null;
           width: number | null;
         };
         Insert: {
@@ -493,6 +500,7 @@ export type Database = {
           updated_at?: string;
           webflow_id?: string | null;
           weight?: number | null;
+          weight_grams?: number | null;
           width?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["skus"]["Insert"]>;

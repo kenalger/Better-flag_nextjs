@@ -88,6 +88,39 @@ export const PRICE_MODULES: Record<ModuleKey, ShapeSizeTable> = {
 /** Stitch fee per piece (applies to Hemptex only — never to CiCLO orders). */
 export const STITCH_FEE_HEMPTEX = 0;
 
+// ---------------------------------------------------------------------------
+// Catalog SKUs for Beach Flags. Same SKU across all three production modules
+// per the source PDF — "EXP" is a literal prefix that does NOT encode
+// routing. Six fixed codes, indexed by (shape, size). The Intervlag
+// fulfillment SKU is a separate format computed in src/lib/intervlag-skus.ts.
+// See skills/skuSetup.md.
+// ---------------------------------------------------------------------------
+
+export const BEACH_FLAG_SKUS: Record<Shape, Record<Size, string>> = {
+  feather: {
+    small: "BEACH-EXP-FE-S",
+    medium: "BEACH-EXP-FE-M",
+    large: "BEACH-EXP-FE-L",
+  },
+  square: {
+    small: "BEACH-EXP-SQ-S",
+    medium: "BEACH-EXP-SQ-M",
+    large: "BEACH-EXP-SQ-L",
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Beach Flag weights in grams, by (shape, size). Same weight across all
+// three production modules — the supplier-quoted values from the PDF
+// ("Feather Small (200 gram)" etc.) apply identically to Feather and Square
+// at each size (owner-confirmed 2026-06-15). See skills/unit_measurement.md.
+// ---------------------------------------------------------------------------
+
+export const BEACH_FLAG_WEIGHTS_GRAMS: Record<Shape, Record<Size, number>> = {
+  feather: { small: 200, medium: 300, large: 400 },
+  square:  { small: 200, medium: 300, large: 400 },
+};
+
 /** Flag dimensions in cm — used in tier card sub-labels so the customer
  *  can see what physical size their selection translates to.
  *  Note: China module uses slightly different feather dimensions; NL modules

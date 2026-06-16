@@ -715,6 +715,8 @@ export default async function CustomFlagDetail({
                               discount: null,
                               discountedPrice: null,
                               details: a.sku,
+                              skuCode: a.sku,
+                              weightGrams: null,
                             }));
                           const all = [...dbAccessories, ...pdfMissing];
                           if (all.length === 0) return null;

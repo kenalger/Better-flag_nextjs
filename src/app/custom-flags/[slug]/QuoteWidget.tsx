@@ -13,6 +13,12 @@ import {
   type AccessoryChange,
   type FlagQtyChange,
 } from "./AccessoryCard";
+import {
+  BEACH_FLAG_WEIGHTS_GRAMS,
+  toShape,
+  toSize,
+} from "@/lib/pricing-modules";
+import { buildCatalogSku } from "@/lib/catalog-sku";
 
 /**
  * Sticky quote-builder widget + modal that lives on /custom-flags/[slug].
@@ -117,6 +123,10 @@ export default function QuoteWidget({
   // Optional design service (€75 flat). Null when not selected.
   const [designService, setDesignService] = useState<OptionData | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  // Hide the floating widget after a successful add-to-cart. It reappears the
+  // moment the user changes any configuration selection (effect below), so a
+  // shopper building a second flag gets the quote bar back automatically.
+  const [dismissed, setDismissed] = useState(false);
   const widgetRef = useRef<HTMLDivElement>(null);
 
   const [submitting, setSubmitting] = useState(false);
@@ -282,6 +292,13 @@ export default function QuoteWidget({
     window.dispatchEvent(new CustomEvent(FLAG_QTY_EVENT, { detail }));
   }, [pricing?.quantity]);
 
+  // Any configuration change un-dismisses the widget. After add-to-cart we
+  // don't reset the selections, so this won't fire until the shopper actually
+  // tweaks something for the next flag — exactly when the bar should return.
+  useEffect(() => {
+    setDismissed(false);
+  }, [model, material, size, pricing, configuration, accessories, designService]);
+
   const quantity = pricing?.quantity ?? 0;
   const perFlag = pricing?.price ?? 0;
   // Accessories carry their own quantity (auto-synced to the flag quantity
@@ -390,6 +407,19 @@ export default function QuoteWidget({
       // shown to the user.
       const unitPrice = quantity > 0 ? total / quantity : total;
 
+      // Resolve catalog SKU + per-flag weight for Beach Flag variants.
+      // Non-beach custom flags (shape/size unrecognised) leave both null —
+      // cart line still works, just without a SKU chip or weight annotation.
+      // See skills/skuSetup.md and skills/unit_measurement.md.
+      const shape = toShape(model?.name);
+      const sizeKey = toSize(size?.name);
+      const catalogSku =
+        shape && sizeKey
+          ? buildCatalogSku({ family: "beach", shape, size: sizeKey })
+          : null;
+      const weightGrams =
+        shape && sizeKey ? BEACH_FLAG_WEIGHTS_GRAMS[shape][sizeKey] : null;
+
       addCustomItem({
         flagSlug,
         flagName,
@@ -417,10 +447,13 @@ export default function QuoteWidget({
         },
         unitPrice: Math.round(unitPrice * 100) / 100,
         design,
+        catalogSku,
+        weightGrams,
       });
 
       setModalOpen(false);
       setDesignFile(null);
+      setDismissed(true);
       openCart();
     } catch (err) {
       setSubmitMessage(
@@ -441,33 +474,66 @@ export default function QuoteWidget({
 
   return (
     <div ref={widgetRef}>
-      {/* Floating widget */}
-      <div className="next-step">
-        <div className="product-name">
-          <div className="item-list">
-            {summaryChip || (
-              <span style={{ opacity: 0.6 }}>{flagName}</span>
-            )}
-          </div>
-          {accessories.length > 0 && (
-            <div
-              className="accesories-lists"
-              style={{ marginTop: 6, fontSize: 12, color: "#7e6f67" }}
-            >
-              {accessories
-                .map((a) => `${a.name} x${a.quantity ?? 1}`)
-                .join(", ")}
-            </div>
+      {/* Floating widget — slim single row, pinned bottom-right. Inline styles
+          override the Webflow `.next-step` column layout + bottom-left anchor so
+          it stays compact and clear of the flag preview. Hidden after add-to-cart
+          (see `dismissed`). */}
+      <div
+        className="next-step"
+        style={{
+          inset: "auto 2% 2% auto",
+          flexFlow: "row",
+          alignItems: "center",
+          columnGap: 12,
+          padding: "8px 8px 8px 16px",
+          maxWidth: "min(94vw, 580px)",
+          display: dismissed ? "none" : "flex",
+        }}
+      >
+        <div
+          className="item-list"
+          title={summaryChip || flagName}
+          style={{
+            fontSize: 14,
+            fontWeight: 600,
+            color: "#5757db",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            maxWidth: 170,
+          }}
+        >
+          {summaryChip || (
+            <span style={{ opacity: 0.6 }}>{flagName}</span>
           )}
         </div>
-        <div className="product-detail">
-          <div className="text-block-36">
-            Total (
-            <strong className="total-items">{itemCount} items</strong>){" "}
-            <strong className="total-price">{formatEuro(total)}</strong>{" "}
-            excl. VAT
-          </div>
+
+        <span
+          aria-hidden
+          style={{
+            width: 1,
+            height: 22,
+            background: "#e7e2da",
+            flex: "none",
+          }}
+        />
+
+        <div
+          className="text-block-36"
+          style={{
+            fontSize: 13,
+            color: "#7e6f67",
+            whiteSpace: "nowrap",
+            border: "none",
+          }}
+        >
+          <strong className="total-items">{itemCount} items</strong>{" "}
+          <strong className="total-price" style={{ color: "#5757db" }}>
+            {formatEuro(total)}
+          </strong>{" "}
+          <span style={{ opacity: 0.7 }}>excl. VAT</span>
         </div>
+
         <div
           className="next-step-button"
           role="button"
@@ -478,22 +544,36 @@ export default function QuoteWidget({
             if (e.key === "Enter" || e.key === " ") handleNextStep();
           }}
           style={{
+            padding: "10px 18px",
+            borderRadius: 10,
+            flex: "none",
             cursor: canProceed ? "pointer" : "not-allowed",
             opacity: canProceed ? 1 : 0.55,
           }}
         >
-          <div className="text-block-35">Next Step</div>
+          <div className="text-block-35" style={{ fontSize: 14 }}>
+            Next Step
+          </div>
           <span aria-hidden style={{ color: "#fff", fontWeight: 700 }}>
             →
           </span>
         </div>
+
         {submitMessage && !modalOpen && (
           <div
             style={{
+              position: "absolute",
+              bottom: "100%",
+              right: 0,
+              marginBottom: 8,
               fontSize: 12,
               color: "#c0392b",
-              marginTop: 8,
-              textAlign: "center",
+              background: "#fff",
+              border: "1px solid #f0c0b8",
+              borderRadius: 8,
+              padding: "6px 10px",
+              maxWidth: 280,
+              boxShadow: "0 4px 14px rgba(0,0,0,0.10)",
             }}
           >
             {submitMessage}
@@ -724,6 +804,9 @@ export default function QuoteWidget({
 
               <div className="customer-form">
                 <form
+                  name="bf-quote-design-form"
+                  data-name="BF Quote Design Form"
+                  method="get"
                   onSubmit={(e) => {
                     e.preventDefault();
                     handleAddToCart();

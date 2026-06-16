@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type CartOption, type CustomCartItem, type RtbCartItem } from "@/lib/cart";
 import { formatPrice } from "@/lib/shop";
+import { formatWeight } from "@/lib/format-weight";
 
 /**
  * Shared line-item rows used by the cart drawer (Cart.tsx) and the
@@ -40,6 +41,31 @@ function rowTheme(onDark?: boolean) {
         link: "#5757DB",
         trash: "#c0392b",
       };
+}
+
+/**
+ * Small SKU reference chip rendered under the product name. Monospace,
+ * subdued, intentionally low-contrast so it reads as a reference, not a
+ * feature. Hidden when sku is null/empty.
+ */
+function SkuChip({ sku, onDark }: { sku: string | null | undefined; onDark?: boolean }) {
+  if (!sku) return null;
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        fontFamily:
+          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+        fontSize: 11,
+        letterSpacing: 0.2,
+        color: onDark ? "rgba(255, 255, 255, 0.7)" : "#7e6f67",
+        marginTop: 3,
+      }}
+      aria-label={`SKU ${sku}`}
+    >
+      {sku}
+    </span>
+  );
 }
 
 export function Badge({ kind, onDark }: { kind: "rtb" | "custom"; onDark?: boolean }) {
@@ -198,6 +224,22 @@ export function RtbRow({
         <div style={{ color: theme.muted, fontSize: 12, marginTop: 4 }}>
           {item.skuLabel}
         </div>
+        {item.catalogSku && (
+          <div>
+            <SkuChip sku={item.catalogSku} onDark={onDark} />
+          </div>
+        )}
+        {formatWeight(item.weightGrams) && (
+          <div
+            style={{
+              color: theme.label,
+              fontSize: 11,
+              marginTop: 2,
+            }}
+          >
+            ≈ {formatWeight(item.weightGrams)} per piece
+          </div>
+        )}
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
           <input
             type="number"
@@ -405,6 +447,22 @@ export function CustomRow({
             {item.flagName}
           </Link>
         </div>
+        {item.catalogSku && (
+          <div>
+            <SkuChip sku={item.catalogSku} onDark={onDark} />
+          </div>
+        )}
+        {formatWeight(item.weightGrams) && (
+          <div
+            style={{
+              color: theme.label,
+              fontSize: 11,
+              marginTop: 2,
+            }}
+          >
+            ≈ {formatWeight(item.weightGrams)} per piece
+          </div>
+        )}
         <div
           style={{
             color: theme.muted,

@@ -45,6 +45,8 @@ export default function ProductBuyForm({
       unitPrice: selectedSku.priceValue ?? 0,
       currency: selectedSku.priceCurrency,
       quantity: Math.max(1, quantity),
+      catalogSku: selectedSku.skuCode,
+      weightGrams: selectedSku.weightGrams,
     });
     openCart();
   };

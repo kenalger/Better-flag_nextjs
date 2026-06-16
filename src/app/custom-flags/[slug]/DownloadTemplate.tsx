@@ -18,10 +18,12 @@ import {
  * .selected` / `.spec-option.selected` DOM nodes — the same selectors the
  * QuoteWidget watches — so we don't introduce a new state library.
  *
- * Eligibility (this iteration):
- *   model    = Event (Feather)
- *   material = CiCLO®
- *   size     = S | M | L
+ * Eligibility (registry-driven — see templates.config.ts):
+ *   Feather × CiCLO®   · S | M | L
+ *   Feather × Hemptex® · S | M | L
+ *   Square  × Hemptex® · S | M | L
+ * Any combination present in the registry resolves to a spec; everything else
+ * leaves the tile in its incomplete/unsupported state.
  *
  * When eligible, clicking opens a small format picker. Picking a format
  * triggers a client-side download against the file URL in the registry.
@@ -34,6 +36,8 @@ import {
 type Selections = {
   model: string | null;
   materialId: string | null;
+  /** Display name of the selected material ("CiCLO®" / "Hemptex®"). */
+  materialName: string | null;
   sizeName: string | null;
   sizeMini: string | null;
   sizeOrdinal: number;
@@ -52,6 +56,7 @@ function readSelections(): Selections {
     return {
       model: null,
       materialId: null,
+      materialName: null,
       sizeName: null,
       sizeMini: null,
       sizeOrdinal: -1,
@@ -73,6 +78,7 @@ function readSelections(): Selections {
   return {
     model: modelEl?.getAttribute("data-fc-name") ?? null,
     materialId: materialEl?.getAttribute("data-fc-id") ?? null,
+    materialName: materialEl?.getAttribute("data-fc-name") ?? null,
     sizeName: sizeEl?.getAttribute("data-fc-name") ?? null,
     sizeMini:
       sizeEl?.querySelector<HTMLElement>(".actual-size")?.textContent ?? null,
@@ -105,6 +111,7 @@ export default function DownloadTemplate({
   const [selections, setSelections] = useState<Selections>({
     model: null,
     materialId: null,
+    materialName: null,
     sizeName: null,
     sizeMini: null,
     sizeOrdinal: -1,
@@ -173,7 +180,7 @@ export default function DownloadTemplate({
       return `Please select a ${joinList(missing)} to download your template.`;
     }
     // Everything is chosen, but it's outside the supported set.
-    return "Templates are currently available for Feather flags in CiCLO® material only.";
+    return "A template isn't available for this model, material and size combination yet.";
   }, [selections]);
 
   const handleTileClick = useCallback(() => {
@@ -189,13 +196,13 @@ export default function DownloadTemplate({
 
   const closeModal = useCallback(() => setModalOpen(false), []);
 
-  // "Feather · CiCLO® · M" — labels the preview modal from the live selections.
+  // "Feather · Hemptex® · M" — labels the preview modal from the live selections.
   const modalTitle = useMemo(
     () =>
-      [selections.model, "CiCLO®", selections.sizeName]
+      [selections.model, selections.materialName, selections.sizeName]
         .filter(Boolean)
         .join(" · "),
-    [selections.model, selections.sizeName],
+    [selections.model, selections.materialName, selections.sizeName],
   );
 
   // The PDF is the only real asset today (AI/PSD fall back to it), so it backs
@@ -327,6 +334,12 @@ export default function DownloadTemplate({
                   {spec.sleeveSide} · {spec.sleeveWidthCm} cm
                 </strong>
               </li>
+              {spec.cornerRadiusCm != null && (
+                <li>
+                  <span>Top corner radius</span>
+                  <strong>{spec.cornerRadiusCm} cm</strong>
+                </li>
+              )}
               <li>
                 <span>Resolution</span>
                 <strong>

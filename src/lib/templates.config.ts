@@ -15,8 +15,19 @@
  *   printer needs on canvas. We surface PDF dimensions in the download
  *   filename so design files match the print spec, not the marketing copy.
  *
- * Scope: this iteration ships Event (Feather) × CiCLO® only. The structure
- * is extensible to other model/material combinations by adding sibling keys.
+ * Scope: ships Event (Feather) × CiCLO®, Event (Feather) × Hemptex®, and
+ * Sign (Square) × Hemptex®. The structure is extensible to other
+ * model/material combinations by adding sibling keys.
+ *
+ * Hemptex® source PDFs (`betterflags/Pattern Beachflag {Event,Sign} {S,M,L} …`)
+ * are CONTOUR-ONLY pattern files: black = cut line (snijlijn), red = bleed
+ * (afloop, just outside the cut). They carry NO embedded dimension text, DPI,
+ * color profile, or safe-margin annotation, so:
+ *   - widthCm/heightCm are read from the filenames as height × width
+ *     (feathers/signs are tall & narrow). e.g. "Event S 230x60" = 230 tall × 60 wide.
+ *   - bleed / safe margin / sleeve width / DPI / color profile / corner radius
+ *     are NOT in the files. The values below mirror the CiCLO® feather
+ *     convention as sensible defaults and are marked TODO: confirm w/ supplier.
  */
 
 export type TemplateFormat = "pdf" | "ai" | "psd";
@@ -30,6 +41,12 @@ export type TemplateSpec = {
   sleeveSide: "left" | "right";
   /** Width of the elastic sleeve band, in cm. From PDF measurements. */
   sleeveWidthCm: number;
+  /**
+   * Radius of the rounded top corner, in cm. Only the Square/Sign model has
+   * one (its top-left corner is radiused); feathers omit this. TODO: confirm
+   * the exact radius with the supplier — the source PDFs carry no measurement.
+   */
+  cornerRadiusCm?: number;
   /** Bleed area outside the cut line, in mm. Standard for sublimation. */
   bleedMm: number;
   /** Safe text/logo margin inside the cut line, in mm. From "veilige marge". */
@@ -44,8 +61,8 @@ export type TemplateSpec = {
   downloadFilename: Partial<Record<TemplateFormat, string>>;
 };
 
-type ModelKey = "feather";
-type MaterialKey = "ciclo";
+type ModelKey = "feather" | "square";
+type MaterialKey = "ciclo" | "hemptex";
 type SizeKey = "S" | "M" | "L";
 
 export type TemplateRegistry = Partial<
@@ -121,6 +138,143 @@ export const templateRegistry: TemplateRegistry = {
         },
       },
     },
+    // Event / Feather × Hemptex®. Dimensions from filenames (height × width):
+    // S = 230×60, M = 330×70, L = 430×70. Bleed/safe/sleeve/DPI = defaults
+    // mirrored from the CiCLO feather entries — TODO: confirm w/ supplier.
+    hemptex: {
+      S: {
+        widthCm: 60,
+        heightCm: 230,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/feather/hemptex/S/BetterFlags_Feather_Hemptex_S_60x230.pdf",
+          ai: "/templates/feather/hemptex/S/BetterFlags_Feather_Hemptex_S_60x230.pdf",
+          psd: "/templates/feather/hemptex/S/BetterFlags_Feather_Hemptex_S_60x230.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Feather_Hemptex_S_60x230.pdf",
+          ai: "BetterFlags_Feather_Hemptex_S_60x230.pdf",
+          psd: "BetterFlags_Feather_Hemptex_S_60x230.pdf",
+        },
+      },
+      M: {
+        widthCm: 70,
+        heightCm: 330,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/feather/hemptex/M/BetterFlags_Feather_Hemptex_M_70x330.pdf",
+          ai: "/templates/feather/hemptex/M/BetterFlags_Feather_Hemptex_M_70x330.pdf",
+          psd: "/templates/feather/hemptex/M/BetterFlags_Feather_Hemptex_M_70x330.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Feather_Hemptex_M_70x330.pdf",
+          ai: "BetterFlags_Feather_Hemptex_M_70x330.pdf",
+          psd: "BetterFlags_Feather_Hemptex_M_70x330.pdf",
+        },
+      },
+      L: {
+        widthCm: 70,
+        heightCm: 430,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/feather/hemptex/L/BetterFlags_Feather_Hemptex_L_70x430.pdf",
+          ai: "/templates/feather/hemptex/L/BetterFlags_Feather_Hemptex_L_70x430.pdf",
+          psd: "/templates/feather/hemptex/L/BetterFlags_Feather_Hemptex_L_70x430.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Feather_Hemptex_L_70x430.pdf",
+          ai: "BetterFlags_Feather_Hemptex_L_70x430.pdf",
+          psd: "BetterFlags_Feather_Hemptex_L_70x430.pdf",
+        },
+      },
+    },
+  },
+  // Sign / Square × Hemptex® — the first square-model templates. All three
+  // sizes share an 85 cm width; only height changes. Shape = rectangle with a
+  // rounded top-left corner (cornerRadiusCm). Dimensions from filenames
+  // (height × width): S = 200×85, M = 305×85, L = 410×85. Bleed/safe/sleeve/
+  // corner/DPI = sensible defaults — TODO: confirm w/ supplier.
+  square: {
+    hemptex: {
+      S: {
+        widthCm: 85,
+        heightCm: 200,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        cornerRadiusCm: 10,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/square/hemptex/S/BetterFlags_Square_Hemptex_S_85x200.pdf",
+          ai: "/templates/square/hemptex/S/BetterFlags_Square_Hemptex_S_85x200.pdf",
+          psd: "/templates/square/hemptex/S/BetterFlags_Square_Hemptex_S_85x200.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Square_Hemptex_S_85x200.pdf",
+          ai: "BetterFlags_Square_Hemptex_S_85x200.pdf",
+          psd: "BetterFlags_Square_Hemptex_S_85x200.pdf",
+        },
+      },
+      M: {
+        widthCm: 85,
+        heightCm: 305,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        cornerRadiusCm: 10,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/square/hemptex/M/BetterFlags_Square_Hemptex_M_85x305.pdf",
+          ai: "/templates/square/hemptex/M/BetterFlags_Square_Hemptex_M_85x305.pdf",
+          psd: "/templates/square/hemptex/M/BetterFlags_Square_Hemptex_M_85x305.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Square_Hemptex_M_85x305.pdf",
+          ai: "BetterFlags_Square_Hemptex_M_85x305.pdf",
+          psd: "BetterFlags_Square_Hemptex_M_85x305.pdf",
+        },
+      },
+      L: {
+        widthCm: 85,
+        heightCm: 410,
+        sleeveSide: "left",
+        sleeveWidthCm: 6,
+        cornerRadiusCm: 10,
+        bleedMm: 10,
+        safeMarginMm: 30,
+        dpi: 150,
+        colorProfile: "CMYK",
+        files: {
+          pdf: "/templates/square/hemptex/L/BetterFlags_Square_Hemptex_L_85x410.pdf",
+          ai: "/templates/square/hemptex/L/BetterFlags_Square_Hemptex_L_85x410.pdf",
+          psd: "/templates/square/hemptex/L/BetterFlags_Square_Hemptex_L_85x410.pdf",
+        },
+        downloadFilename: {
+          pdf: "BetterFlags_Square_Hemptex_L_85x410.pdf",
+          ai: "BetterFlags_Square_Hemptex_L_85x410.pdf",
+          psd: "BetterFlags_Square_Hemptex_L_85x410.pdf",
+        },
+      },
+    },
   },
 };
 
@@ -156,10 +310,16 @@ export function toTemplateSize(
 /** Coerce a configurator model selection name to the registry key. */
 export function toTemplateModel(modelName: string | null | undefined): ModelKey | null {
   if (!modelName) return null;
-  return modelName.toLowerCase().includes("feather") ? "feather" : null;
+  const n = modelName.toLowerCase();
+  if (n.includes("feather") || n.includes("event")) return "feather";
+  // The Square model is labelled "Sign (Square)" in the catalog — match either word.
+  if (n.includes("square") || n.includes("sign")) return "square";
+  return null;
 }
 
 /** Coerce a material `data-fc-id` to the registry key. */
 export function toTemplateMaterial(materialId: string | null | undefined): MaterialKey | null {
-  return materialId === "ciclo" ? "ciclo" : null;
+  if (materialId === "ciclo") return "ciclo";
+  if (materialId === "hemptex") return "hemptex";
+  return null;
 }

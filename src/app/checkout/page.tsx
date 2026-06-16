@@ -5,8 +5,15 @@ import { useMemo, useState } from "react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { CustomRow, RtbRow } from "@/components/CartLineItems";
-import { useCart, type CartItem } from "@/lib/cart";
+import { useCart, cartTotalGrams, type CartItem } from "@/lib/cart";
 import { formatPrice } from "@/lib/shop";
+import { formatWeight } from "@/lib/format-weight";
+import { ALLOWED_COUNTRIES, zoneFor } from "@/lib/shipping-zones";
+import {
+  quoteShipping,
+  formatShippingValue,
+  shippingRowLabel,
+} from "@/lib/shipping-rates";
 
 /**
  * Dedicated checkout page. Renders the standard Webflow-Ecommerce-style
@@ -20,29 +27,6 @@ import { formatPrice } from "@/lib/shop";
  * /api/checkout in one request and redirects the browser to the returned
  * Stripe Checkout URL.
  */
-
-const ALLOWED_COUNTRIES: { code: string; name: string }[] = [
-  { code: "NL", name: "Netherlands" },
-  { code: "BE", name: "Belgium" },
-  { code: "DE", name: "Germany" },
-  { code: "FR", name: "France" },
-  { code: "GB", name: "United Kingdom" },
-  { code: "IE", name: "Ireland" },
-  { code: "ES", name: "Spain" },
-  { code: "IT", name: "Italy" },
-  { code: "AT", name: "Austria" },
-  { code: "DK", name: "Denmark" },
-  { code: "SE", name: "Sweden" },
-  { code: "NO", name: "Norway" },
-  { code: "FI", name: "Finland" },
-  { code: "PT", name: "Portugal" },
-  { code: "PL", name: "Poland" },
-  { code: "CZ", name: "Czechia" },
-  { code: "LU", name: "Luxembourg" },
-  { code: "CH", name: "Switzerland" },
-  { code: "US", name: "United States" },
-  { code: "CA", name: "Canada" },
-];
 
 type ShippingForm = {
   fullName: string;
@@ -92,6 +76,22 @@ export default function CheckoutPage() {
 
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
+  // Cart weight + zone-aware shipping quote. Both update live when the
+  // user changes the Country select (locked Decision #6 in
+  // skills/weightAndShipping.md).
+  const cartGrams = useMemo(() => cartTotalGrams(items), [items]);
+  const hasUnknownWeight = useMemo(
+    () => items.some((i) => i.weightGrams == null && i.quantity > 0),
+    [items],
+  );
+  const shippingQuote = useMemo(
+    () => quoteShipping(cartGrams, zoneFor(shipping.country)),
+    [cartGrams, shipping.country],
+  );
+  const shippingPrice =
+    shippingQuote.kind === "fixed" ? shippingQuote.eur : 0;
+  const isManualQuote = shippingQuote.kind === "manual";
+
   const totals = useMemo(() => {
     let rtbSubtotal = 0;
     let customSubtotal = 0;
@@ -107,13 +107,17 @@ export default function CheckoutPage() {
       }
     }
     const subtotal = rtbSubtotal + customSubtotal + customDesign;
-    const total = subtotal + customDelivery;
+    const total = subtotal + customDelivery + shippingPrice;
     return { rtbSubtotal, customSubtotal, customDelivery, customDesign, subtotal, total };
-  }, [items]);
+  }, [items, shippingPrice]);
 
   const currency = items[0]?.currency ?? "EUR";
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  // Cart Interceptor (PDF "Cart Interceptor Logic"): in invoice mode the
+  // submit button is still active — it just routes to /api/checkout/request-quote
+  // instead of /api/checkout. The disabled state from the rate-matrix PR
+  // is replaced by an explicit "Request Shipping Quote" action.
   const canSubmit = items.length > 0 && emailValid && !submitting;
 
   const placeOrder = async (e: React.FormEvent) => {
@@ -127,9 +131,13 @@ export default function CheckoutPage() {
     try {
       const payload = {
         customerEmail: email.trim(),
+        shippingAddress: shipping,
         items: items.map(toApiItem),
       };
-      const res = await fetch("/api/checkout", {
+      const endpoint = isManualQuote
+        ? "/api/checkout/request-quote"
+        : "/api/checkout";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -139,12 +147,21 @@ export default function CheckoutPage() {
         error?: string;
       };
       if (!res.ok || !data.url) {
-        throw new Error(data.error || `Checkout failed (${res.status}).`);
+        throw new Error(
+          data.error ||
+            (isManualQuote
+              ? `Quote request failed (${res.status}).`
+              : `Checkout failed (${res.status}).`),
+        );
       }
       window.location.href = data.url;
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Couldn't start checkout.",
+        err instanceof Error
+          ? err.message
+          : isManualQuote
+            ? "Couldn't submit quote request."
+            : "Couldn't start checkout.",
       );
       setSubmitting(false);
     }
@@ -276,75 +293,124 @@ export default function CheckoutPage() {
                       </Field>
                     </FormCard>
 
-                    {/* Shipping Method */}
+                    {/* Shipping Method — live rate calculated from cart
+                        weight × destination zone. Source of truth for the
+                        rate display is the purple Order Summary panel; this
+                        card just confirms what the user is being charged. */}
                     <FormCard title="Shipping Method">
                       <div
                         style={{
                           padding: 16,
                           background: "#FBF8F2",
-                          border: "1px dashed #d8d0c4",
+                          border: "1px solid #e7e2da",
                           borderRadius: 8,
-                          color: "#7e6f67",
+                          color: "#2c2421",
                           fontSize: 14,
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "baseline",
+                          gap: 12,
                         }}
                       >
-                        No shipping methods are available for the address given.
+                        <div>
+                          <div style={{ fontWeight: 600 }}>
+                            {shippingRowLabel(shippingQuote)}
+                          </div>
+                          <div style={{ color: "#7e6f67", fontSize: 12, marginTop: 2 }}>
+                            Cart weight:{" "}
+                            {cartGrams > 0 ? formatWeight(cartGrams) : "0 g"}
+                            {" · "}Bracket: {shippingQuote.bracket?.label ?? "—"}
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 700 }}>
+                          {formatShippingValue(shippingQuote, currency)}
+                        </div>
                       </div>
                     </FormCard>
 
-                    {/* Payment Info */}
-                    <FormCard
-                      title="Payment Info"
-                      subtitle="* Required"
-                    >
-                      <Field label="Card Number" required>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          disabled
-                          placeholder="•••• •••• •••• ••••"
-                          style={{ ...inputStyle, ...disabledStyle }}
-                        />
-                      </Field>
-                      <div style={twoCol}>
-                        <Field label="Expiration Date" required>
-                          <input
-                            type="text"
-                            disabled
-                            placeholder="MM / YY"
-                            style={{ ...inputStyle, ...disabledStyle }}
-                          />
-                        </Field>
-                        <Field label="Security Code" required>
-                          <input
-                            type="text"
-                            disabled
-                            placeholder="CVC"
-                            style={{ ...inputStyle, ...disabledStyle }}
-                          />
-                        </Field>
-                      </div>
-                      <label
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          marginTop: 12,
-                          fontSize: 13,
-                          color: "#2c2421",
-                          cursor: "pointer",
-                        }}
+                    {/* Payment Info — swapped for an Invoice Payment notice
+                        when the Cart Interceptor triggers. PDF mandates that
+                        all instant-payment gateways (Apple Pay / Google Pay
+                        / Cards) be disabled in this state. */}
+                    {isManualQuote ? (
+                      <FormCard
+                        title="Payment Info"
+                        subtitle="Invoice mode"
                       >
-                        <input
-                          type="checkbox"
-                          checked={billingSameAsShipping}
-                          onChange={(e) =>
-                            setBillingSameAsShipping(e.target.checked)
-                          }
-                        />
-                        Billing address same as shipping
-                      </label>
-                    </FormCard>
+                        <div
+                          style={{
+                            padding: 16,
+                            background: "#F4F1FA",
+                            border: "1px solid #d6cdee",
+                            borderRadius: 8,
+                            color: "#2c2421",
+                            fontSize: 13,
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          <strong style={{ display: "block", marginBottom: 6 }}>
+                            Instant payment unavailable
+                          </strong>
+                          Apple Pay, Google Pay, and card payments are disabled
+                          for this order. Our team will email a custom invoice
+                          + Stripe payment link once the carrier rate is
+                          calculated.
+                        </div>
+                      </FormCard>
+                    ) : (
+                      <FormCard
+                        title="Payment Info"
+                        subtitle="* Required"
+                      >
+                        <Field label="Card Number" required>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            disabled
+                            placeholder="•••• •••• •••• ••••"
+                            style={{ ...inputStyle, ...disabledStyle }}
+                          />
+                        </Field>
+                        <div style={twoCol}>
+                          <Field label="Expiration Date" required>
+                            <input
+                              type="text"
+                              disabled
+                              placeholder="MM / YY"
+                              style={{ ...inputStyle, ...disabledStyle }}
+                            />
+                          </Field>
+                          <Field label="Security Code" required>
+                            <input
+                              type="text"
+                              disabled
+                              placeholder="CVC"
+                              style={{ ...inputStyle, ...disabledStyle }}
+                            />
+                          </Field>
+                        </div>
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            marginTop: 12,
+                            fontSize: 13,
+                            color: "#2c2421",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={billingSameAsShipping}
+                            onChange={(e) =>
+                              setBillingSameAsShipping(e.target.checked)
+                            }
+                          />
+                          Billing address same as shipping
+                        </label>
+                      </FormCard>
+                    )}
 
                     {/* Billing Address — only when it differs from shipping */}
                     {!billingSameAsShipping && (
@@ -455,6 +521,35 @@ export default function CheckoutPage() {
                       </Link>
                     </div>
 
+                    {/* Cart Interceptor banner (Zone 3 + >2 kg).
+                        Instant-pay (Apple Pay / Google Pay / Cards) is
+                        replaced by the Request Shipping Quote flow.
+                        Empty quote/invoice screen lives at
+                        /order/awaiting-quote — see PDF "Check out page →
+                        Cart Interceptor Logic" + skills/cartInterceptor.md. */}
+                    {isManualQuote && (
+                      <div
+                        role="alert"
+                        style={{
+                          background: "#FFF4E5",
+                          border: "1px solid #F6C97A",
+                          borderRadius: 10,
+                          padding: 14,
+                          marginBottom: 12,
+                          color: "#7a4a00",
+                          fontSize: 13,
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong>Invoice Payment / Request Quote mode.</strong>{" "}
+                        Because your package is international and over
+                        2&nbsp;kg, shipping costs must be calculated
+                        manually. Instant payment (Apple Pay, Google Pay,
+                        cards) is disabled for this order — submit the form
+                        to request a custom invoice quote from the team.
+                      </div>
+                    )}
+
                     {/* Purple torn-ticket panel — mirrors the configurator
                         modal's Order Summary (QuoteWidget). */}
                     <div
@@ -529,6 +624,35 @@ export default function CheckoutPage() {
                           value={formatPrice(totals.customDelivery, currency)}
                         />
                       )}
+                      {/* Cart weight + Shipping rows from
+                          skills/weightAndShipping.md Decisions #5 + #6. */}
+                      <TotalsRow
+                        label="Cart weight"
+                        value={
+                          cartGrams > 0
+                            ? formatWeight(cartGrams)
+                            : hasUnknownWeight
+                              ? "0 g"
+                              : "0 g"
+                        }
+                      />
+                      {hasUnknownWeight && (
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "rgba(255,255,255,0.7)",
+                            marginTop: -2,
+                            marginBottom: 6,
+                          }}
+                        >
+                          Some items have unknown weight — shipping may be
+                          re-quoted at fulfilment.
+                        </div>
+                      )}
+                      <TotalsRow
+                        label={shippingRowLabel(shippingQuote)}
+                        value={formatShippingValue(shippingQuote, currency)}
+                      />
                       <hr
                         style={{
                           border: "none",
@@ -579,7 +703,11 @@ export default function CheckoutPage() {
                       disabled={!canSubmit}
                       style={{
                         width: "100%",
-                        background: canSubmit ? "#FF5F2A" : "#cbcbcb",
+                        background: canSubmit
+                          ? isManualQuote
+                            ? "#5757DB"
+                            : "#FF5F2A"
+                          : "#cbcbcb",
                         color: "#fff",
                         padding: "14px 16px",
                         borderRadius: 10,
@@ -591,7 +719,13 @@ export default function CheckoutPage() {
                         marginTop: 16,
                       }}
                     >
-                      {submitting ? "Redirecting to Stripe…" : "Place Order"}
+                      {submitting
+                        ? isManualQuote
+                          ? "Submitting quote request…"
+                          : "Redirecting to Stripe…"
+                        : isManualQuote
+                          ? "Request Shipping Quote"
+                          : "Place Order"}
                     </button>
                     {error && (
                       <p
@@ -820,5 +954,7 @@ function toApiItem(i: CartItem) {
     selections: i.selections,
     totals: i.totals,
     design: i.design,
+    catalogSku: i.catalogSku ?? null,
+    weightGrams: i.weightGrams ?? null,
   };
 }
