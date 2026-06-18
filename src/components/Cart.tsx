@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { CART_OPEN_EVENT, useCart } from "@/lib/cart";
+import { CART_OPEN_EVENT, CART_STATE_EVENT, useCart } from "@/lib/cart";
+import type { CartStateChange } from "@/lib/cart";
 import { formatPrice } from "@/lib/shop";
 import { CustomRow, RtbRow } from "@/components/CartLineItems";
 
@@ -18,6 +19,14 @@ export default function Cart() {
     window.addEventListener(CART_OPEN_EVENT, handler);
     return () => window.removeEventListener(CART_OPEN_EVENT, handler);
   }, []);
+
+  // Broadcast open/close so other fixed UI (the configurator quote bar) can
+  // move out of the drawer's way. Fires on every change, including close.
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent<CartStateChange>(CART_STATE_EVENT, { detail: { open } }),
+    );
+  }, [open]);
 
   // Lock background scroll while the drawer is open.
   useEffect(() => {
@@ -190,9 +199,39 @@ export default function Cart() {
 
         <div style={{ flex: 1, overflow: "auto", padding: "12px 20px" }}>
           {items.length === 0 ? (
-            <p style={{ color: "#7e6f67", marginTop: 32, textAlign: "center" }}>
-              Your cart is empty.
-            </p>
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  margin: "22px 0 8px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: "transparent",
+                    border: "none",
+                    padding: 0,
+                    color: "#5757DB",
+                    fontWeight: 600,
+                    fontSize: 14,
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <span aria-hidden>←</span> Continue Shopping
+                </button>
+              </div>
+              <p style={{ color: "#7e6f67", marginTop: 32, textAlign: "center" }}>
+                Your cart is empty.
+              </p>
+            </>
           ) : (
             <>
               <div

@@ -1,0 +1,474 @@
+/**
+ * Email body templates for transactional sends. Each `renderXxx()` function
+ * returns a complete HTML document (wrapped in `emailShell`) safe to pass
+ * straight into `sendEmail({...html})`.
+ *
+ * Reference layouts:
+ * - Job Order:        Better_Flags_Job_Order_V3.pdf
+ * - Quotation/Pay:    quotationform bf.pdf
+ *
+ * Both PDFs live in the owner's `Downloads\betterflags\` folder. We render
+ * HTML that mirrors the field set, not a pixel match.
+ */
+
+import { EMAIL_PALETTE, emailShell, escapeHtml } from "./email";
+
+// ---------------------------------------------------------------------------
+// Shared types
+// ---------------------------------------------------------------------------
+
+export type JobOrderLine = {
+  sku: string;          // catalog SKU chip (e.g. BEACH-EXP-SQ-S)
+  flagName: string;     // "Beach Flags (Square)"
+  finishing: string;    // assembled human description of finishing/config
+  dimensions: string;   // "75 x 150 cm"
+  quantity: number;
+  designUrl: string | null;
+  designFilename: string | null;
+};
+
+export type JobOrderInput = {
+  poNumber: string;     // reused from stripe_orders.reference
+  dateIssued: string;   // already-formatted human string
+  targetDelivery: string; // already-formatted human string
+  productionRoute: string;// "MODULE 1: CHINA (CiCLO®)" etc.
+  shippingTerms: string;  // "DDU (Duty Unpaid)"
+  shipTo: { name: string; company: string; address: string; phone: string; email: string };
+  lines: JobOrderLine[];
+  notes: string[];      // bullet list — material constraints, finishing rules, packaging
+};
+
+export type QuoteRequestInput = {
+  reference: string;
+  customerName: string;
+  customerEmail: string;
+  country: string;
+  weightGrams: number;
+  itemsLines: string[]; // human-readable, one per cart line
+  adminUrl: string;     // link to the admin set-quote page
+};
+
+export type QuoteReadyInput = {
+  reference: string;
+  customerName: string;
+  quoteUrl: string;     // /quote/[ref] on our site
+  totalEur: number;
+};
+
+// One rendered line in the customer invoice (mirrors a cart row).
+export type InvoiceLine = {
+  name: string;              // "Beach Flags" / RTB product name
+  sku?: string | null;       // catalog SKU chip (e.g. BEACH-EXP-SQ-S)
+  details: string[];         // "Model: Sign (Square)", "Qty: 5×", …
+  quantity: number;
+  lineTotal: number;         // euros (unit × qty)
+  weightEachLabel?: string | null; // "≈ 200 g per piece"
+  isCustom?: boolean;        // show a "CUSTOM" badge (configurator orders)
+  imageUrl?: string | null;  // absolute URL to the product thumbnail
+};
+
+export type CustomerInvoiceInput = {
+  reference: string;
+  dateIssued: string;        // already-formatted human string
+  customerName?: string | null;
+  shipTo?: string | null;    // multi-line address block (\n separated)
+  currency: string;
+  lines: InvoiceLine[];
+  itemsSubtotal: number;     // euros
+  cartWeightLabel: string;   // "1 kg" / "0 g"
+  shippingLabel: string;     // "Shipping (Zone 2 — EU)"
+  shippingValue: string;     // "€10.00" / "Carrier rate — billed after order"
+  total: number;             // euros (grand total)
+  logoUrl: string;           // absolute URL to the white Better Flags logo
+};
+
+// ---------------------------------------------------------------------------
+// Job Order — sent to production (e.g. okapokafernado@gmail.com)
+// ---------------------------------------------------------------------------
+
+export function renderJobOrder(input: JobOrderInput): { subject: string; html: string } {
+  const fmtCell = (s: string) =>
+    `<td style="padding:10px 12px;border-bottom:1px solid ${EMAIL_PALETTE.rule};vertical-align:top;font-size:13px;">${s}</td>`;
+  const lineRows = input.lines
+    .map(
+      (l) => `
+        <tr>
+          ${fmtCell(`<strong>${escapeHtml(l.sku)}</strong>`)}
+          ${fmtCell(
+            `<div style="font-weight:600;">${escapeHtml(l.flagName)}</div>
+             <div style="color:${EMAIL_PALETTE.muted};margin-top:4px;">${escapeHtml(l.finishing)}</div>`,
+          )}
+          ${fmtCell(escapeHtml(l.dimensions))}
+          ${fmtCell(`×${l.quantity}`)}
+          ${fmtCell(
+            l.designUrl
+              ? `<a href="${escapeHtml(l.designUrl)}" style="color:${EMAIL_PALETTE.accent};">${escapeHtml(l.designFilename ?? "View file")}</a>`
+              : `<span style="color:${EMAIL_PALETTE.muted};">no file attached</span>`,
+          )}
+        </tr>`,
+    )
+    .join("");
+
+  const detailsRow = (k: string, v: string) => `
+    <tr>
+      <td style="padding:4px 10px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;width:130px;">${escapeHtml(k)}</td>
+      <td style="padding:4px 0;font-size:13px;color:${EMAIL_PALETTE.ink};">${escapeHtml(v)}</td>
+    </tr>`;
+
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:22px;color:${EMAIL_PALETTE.ink};">JOB ORDER</h2>
+    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:13px;">Production assignment — Better Flags.</p>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">
+      <tr><td style="vertical-align:top;width:50%;padding-right:10px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px;border-bottom:1px solid ${EMAIL_PALETTE.rule};padding-bottom:6px;">Production Details</div>
+        <table role="presentation" cellspacing="0" cellpadding="0">
+          ${detailsRow("PO Number", input.poNumber)}
+          ${detailsRow("Date Issued", input.dateIssued)}
+          ${detailsRow("Target Delivery", input.targetDelivery)}
+          ${detailsRow("Production Route", input.productionRoute)}
+          ${detailsRow("Shipping Terms", input.shippingTerms)}
+        </table>
+      </td><td style="vertical-align:top;width:50%;padding-left:10px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:8px;border-bottom:1px solid ${EMAIL_PALETTE.rule};padding-bottom:6px;">Shipping &amp; Contact Info</div>
+        <table role="presentation" cellspacing="0" cellpadding="0">
+          ${detailsRow("Ship To", input.shipTo.name)}
+          ${detailsRow("Company", input.shipTo.company)}
+          ${detailsRow("Address", input.shipTo.address)}
+          ${detailsRow("Contact Number", input.shipTo.phone)}
+          ${detailsRow("Email", input.shipTo.email)}
+        </table>
+      </td></tr>
+    </table>
+
+    <div style="font-weight:700;font-size:13px;margin-bottom:8px;border-bottom:1px solid ${EMAIL_PALETTE.rule};padding-bottom:6px;">Line Items</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin-bottom:20px;">
+      <thead>
+        <tr style="background:#2c3a52;color:#fff;">
+          <th style="text-align:left;padding:8px 12px;font-size:12px;">SKU</th>
+          <th style="text-align:left;padding:8px 12px;font-size:12px;">Description &amp; Finishing</th>
+          <th style="text-align:left;padding:8px 12px;font-size:12px;">Dimensions</th>
+          <th style="text-align:left;padding:8px 12px;font-size:12px;">QTY</th>
+          <th style="text-align:left;padding:8px 12px;font-size:12px;">Print File</th>
+        </tr>
+      </thead>
+      <tbody>${lineRows}</tbody>
+    </table>
+
+    ${
+      input.notes.length === 0
+        ? ""
+        : `
+    <div style="background:${EMAIL_PALETTE.warningBg};border:1px solid ${EMAIL_PALETTE.warningBorder};border-left-width:4px;border-radius:8px;padding:14px 16px;color:${EMAIL_PALETTE.warning};">
+      <div style="font-weight:700;margin-bottom:6px;font-size:13px;">Important Production Notes</div>
+      <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.55;">
+        ${input.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}
+      </ul>
+    </div>`
+    }
+    <p style="margin:24px 0 0;color:${EMAIL_PALETTE.muted};font-size:11px;">
+      Job Order Generated by Better Flags System · ${escapeHtml(input.dateIssued)}
+    </p>
+  `;
+
+  return {
+    subject: `Job Order ${input.poNumber} — ${input.productionRoute}`,
+    html: emailShell({ title: `Job Order ${input.poNumber}`, bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quote Request — admin notice that a customer hit Cart Interceptor
+// ---------------------------------------------------------------------------
+
+export function renderQuoteRequest(input: QuoteRequestInput): {
+  subject: string;
+  html: string;
+} {
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:20px;">Shipping quote requested</h2>
+    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:13px;">A customer landed in the Cart Interceptor flow (Zone 3 + cart over 2&nbsp;kg). They cannot pay until a carrier rate is set.</p>
+
+    <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:20px;">
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;width:130px;">Reference</td>
+          <td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px;">${escapeHtml(input.reference)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Customer</td>
+          <td style="padding:4px 0;font-size:13px;">${escapeHtml(input.customerName)} · ${escapeHtml(input.customerEmail)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Destination</td>
+          <td style="padding:4px 0;font-size:13px;">${escapeHtml(input.country)} (Zone 3)</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Total weight</td>
+          <td style="padding:4px 0;font-size:13px;">${(input.weightGrams / 1000).toFixed(2)} kg</td></tr>
+    </table>
+
+    <div style="font-weight:700;font-size:13px;margin-bottom:6px;">Cart contents</div>
+    <ul style="margin:0 0 24px;padding-left:18px;font-size:13px;line-height:1.55;color:${EMAIL_PALETTE.ink};">
+      ${input.itemsLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}
+    </ul>
+
+    <a href="${escapeHtml(input.adminUrl)}"
+       style="display:inline-block;padding:12px 18px;background:${EMAIL_PALETTE.accent};color:#fff;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none;">
+      Enter shipping cost
+    </a>
+  `;
+  return {
+    subject: `Quote requested — ${input.reference}`,
+    html: emailShell({ title: "Quote requested", bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quote Ready — customer notice that admin has priced the carrier rate
+// ---------------------------------------------------------------------------
+
+export function renderQuoteReady(input: QuoteReadyInput): {
+  subject: string;
+  html: string;
+} {
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:20px;">Your shipping quote is ready</h2>
+    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.55;">
+      ${escapeHtml(input.customerName ? `Hi ${input.customerName},` : "Hi,")}
+      we've priced the carrier rate for your international order. Review the full
+      quotation and pay securely on our site — the link below is unique to your order.
+    </p>
+
+    <a href="${escapeHtml(input.quoteUrl)}"
+       style="display:inline-block;padding:14px 22px;background:#FF5F2A;color:#fff;border-radius:10px;font-weight:700;font-size:15px;text-decoration:none;">
+      Review &amp; pay — €${input.totalEur.toFixed(2)}
+    </a>
+
+    <p style="margin:24px 0 0;color:${EMAIL_PALETTE.muted};font-size:12px;">
+      Reference: <strong style="font-family:ui-monospace,Menlo,monospace;">${escapeHtml(input.reference)}</strong>
+    </p>
+  `;
+  return {
+    subject: `Your Better Flags quote is ready — ${input.reference}`,
+    html: emailShell({ title: "Quote ready", bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Customer Invoice — sent to the shopper after Place Order. Mirrors the purple
+// "Order Summary" panel on /checkout (brand purple #5757DB, white text, SKU
+// chips, weight + shipping rows, 1% donation line) so the email reads like a
+// receipt of the page they just confirmed.
+// ---------------------------------------------------------------------------
+
+const BRAND_PURPLE = "#5757DB";
+
+function eur(value: number, currency = "EUR"): string {
+  try {
+    return new Intl.NumberFormat("en-IE", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${value.toFixed(2)} ${currency}`;
+  }
+}
+
+export function renderCustomerInvoice(input: CustomerInvoiceInput): {
+  subject: string;
+  html: string;
+} {
+  const { currency } = input;
+
+  // A summary line in the purple panel (label left, value right).
+  const summaryRow = (label: string, value: string, strong = false) => `
+    <tr>
+      <td style="padding:6px 0;font-size:${strong ? 16 : 14}px;color:${
+        strong ? "#ffffff" : "#e7e3e3"
+      };font-weight:${strong ? 700 : 400};">${escapeHtml(label)}</td>
+      <td align="right" style="padding:6px 0;font-size:${
+        strong ? 16 : 14
+      }px;color:#ffffff;font-weight:${strong ? 700 : 400};">${escapeHtml(
+        value,
+      )}</td>
+    </tr>`;
+
+  // One cart line inside the purple panel.
+  const lineRows = input.lines
+    .map((l) => {
+      const skuChip = l.sku
+        ? `<div style="margin:4px 0 2px;"><span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#cfccf5;background:rgba(255,255,255,0.12);padding:2px 7px;border-radius:5px;letter-spacing:.3px;">${escapeHtml(
+            l.sku,
+          )}</span></div>`
+        : "";
+      const weight = l.weightEachLabel
+        ? `<div style="font-size:11px;color:#cfccf5;margin-bottom:4px;">${escapeHtml(
+            l.weightEachLabel,
+          )}</div>`
+        : "";
+      const details = l.details
+        .map(
+          (d) =>
+            `<div style="font-size:12px;color:#d6d4f3;line-height:1.5;">${escapeHtml(
+              d,
+            )}</div>`,
+        )
+        .join("");
+      const customBadge = l.isCustom
+        ? `<span style="display:inline-block;font-size:9px;font-weight:800;letter-spacing:.7px;color:${BRAND_PURPLE};background:#ffffff;padding:3px 7px;border-radius:5px;vertical-align:middle;margin-right:8px;">CUSTOM</span>`
+        : "";
+      const thumbCell = l.imageUrl
+        ? `<td style="padding:16px 14px 16px 0;border-bottom:1px solid rgba(255,255,255,0.18);vertical-align:top;width:64px;">
+            <div style="width:64px;height:64px;background:#ffffff;border-radius:10px;overflow:hidden;line-height:0;">
+              <img src="${escapeHtml(
+                l.imageUrl,
+              )}" alt="${escapeHtml(
+                l.name,
+              )}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:contain;border:0;" />
+            </div>
+          </td>`
+        : "";
+      return `
+      <tr>
+        ${thumbCell}
+        <td style="padding:16px 0;border-bottom:1px solid rgba(255,255,255,0.18);vertical-align:top;">
+          <div style="font-size:15px;font-weight:700;color:#ffffff;line-height:1.4;">${customBadge}${escapeHtml(
+            l.name,
+          )}</div>
+          ${skuChip}
+          ${weight}
+          ${details}
+        </td>
+        <td align="right" style="padding:16px 0;border-bottom:1px solid rgba(255,255,255,0.18);vertical-align:top;white-space:nowrap;">
+          <div style="font-size:12px;color:#d6d4f3;">${l.quantity}×</div>
+          <div style="font-size:15px;font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(
+            eur(l.lineTotal, currency),
+          )}</div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  const shipToBlock = input.shipTo
+    ? `
+    <div style="margin-top:18px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:${EMAIL_PALETTE.muted};margin-bottom:4px;">Ship to</div>
+      <div style="font-size:13px;color:${EMAIL_PALETTE.ink};line-height:1.55;">${input.shipTo
+        .split("\n")
+        .map((l) => escapeHtml(l))
+        .join("<br />")}</div>
+    </div>`
+    : "";
+
+  const greetingName = input.customerName
+    ? `Hi ${escapeHtml(input.customerName.split(" ")[0])},`
+    : "Hi,";
+
+  const html = /* html */ `
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Your Better Flags order ${escapeHtml(input.reference)}</title>
+</head>
+<body style="margin:0;padding:24px;background:#FBF8F2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${EMAIL_PALETTE.ink};">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid ${EMAIL_PALETTE.rule};border-radius:14px;overflow:hidden;">
+    <!-- Brand header (purple) — wordmark left, logo top-right -->
+    <tr><td style="background:${BRAND_PURPLE};padding:26px 28px 24px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="vertical-align:top;">
+            <div style="font-weight:800;font-size:22px;color:#ffffff;letter-spacing:.3px;line-height:1.2;">Better Flags <span style="font-weight:500;opacity:.85;">| CiCLO Flags</span></div>
+            <div style="color:#cfccf5;font-size:12px;margin-top:6px;letter-spacing:.4px;text-transform:uppercase;">Order confirmation &amp; invoice</div>
+          </td>
+          <td align="right" style="vertical-align:middle;width:104px;padding-left:14px;">
+            <div style="display:inline-block;background:#ffffff;border-radius:10px;padding:8px 10px;line-height:0;">
+              <img src="${escapeHtml(
+                input.logoUrl,
+              )}" alt="Better Flags" width="84" height="60" style="display:block;width:84px;height:60px;border:0;object-fit:contain;" />
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+
+    <!-- Intro + meta -->
+    <tr><td style="padding:26px 28px 8px;">
+      <h1 style="margin:0 0 8px;font-size:20px;color:${EMAIL_PALETTE.ink};">Thanks for your order!</h1>
+      <p style="margin:0 0 18px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.55;">
+        ${greetingName} we&apos;ve received your order and it&apos;s now being processed.
+        Here&apos;s a summary of what you purchased.
+      </p>
+      <table role="presentation" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Order reference</td>
+          <td style="padding:3px 0;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;color:${EMAIL_PALETTE.ink};">${escapeHtml(
+            input.reference,
+          )}</td>
+        </tr>
+        <tr>
+          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Date</td>
+          <td style="padding:3px 0;font-size:13px;color:${EMAIL_PALETTE.ink};">${escapeHtml(
+            input.dateIssued,
+          )}</td>
+        </tr>
+      </table>
+      ${shipToBlock}
+    </td></tr>
+
+    <!-- Purple Order Summary panel -->
+    <tr><td style="padding:18px 28px 8px;">
+      <div style="background:${BRAND_PURPLE};border-radius:12px 12px 0 0;padding:22px 22px 20px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:6px;">
+          <tr>
+            <td style="font-size:18px;font-weight:700;color:#ffffff;">Order Summary</td>
+            <td align="right" style="font-size:12px;color:#d6d4f3;">${input.lines.reduce(
+              (n, l) => n + l.quantity,
+              0,
+            )} ${
+              input.lines.reduce((n, l) => n + l.quantity, 0) === 1
+                ? "item"
+                : "items"
+            }</td>
+          </tr>
+        </table>
+
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          ${lineRows}
+        </table>
+
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;">
+          ${summaryRow("Items subtotal", eur(input.itemsSubtotal, currency))}
+          ${summaryRow("Cart weight", input.cartWeightLabel)}
+          ${summaryRow(input.shippingLabel, input.shippingValue)}
+          <tr><td colspan="2" style="padding:6px 0;"><div style="border-top:1px solid rgba(255,255,255,0.25);"></div></td></tr>
+          ${summaryRow("Total", eur(input.total, currency), true)}
+          <tr><td colspan="2" style="font-size:12px;color:#d6d4f3;padding-top:2px;">excl. VAT</td></tr>
+        </table>
+
+        <div style="text-align:center;margin-top:18px;color:#ffffff;font-size:13px;">
+          <em>1% donation to planet earth &quot;${escapeHtml(
+            eur(input.total * 0.01, currency),
+          )}&quot;</em>
+          <div style="margin-top:8px;">
+            <img src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/695deb4b274d6e234b5a664f_Logo.svg" alt="1% For The Planet" height="34" style="height:34px;width:auto;border:0;" />
+          </div>
+        </div>
+      </div>
+      <!-- Receipt zig-zag bottom edge (degrades to a flat strip in Outlook) -->
+      <div aria-hidden="true" style="height:12px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(135deg,#ffffff 25%,transparent 25%),linear-gradient(225deg,#ffffff 25%,transparent 25%);background-size:14px 14px;background-position:top;background-repeat:repeat-x;">&nbsp;</div>
+    </td></tr>
+
+    <tr><td style="padding:16px 28px 26px;">
+      <p style="margin:0;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.55;">
+        Questions about your order? Just reply to this email and our team will help.
+      </p>
+    </td></tr>
+
+    <tr><td style="padding:16px 28px;border-top:1px solid ${EMAIL_PALETTE.rule};font-size:11px;color:${EMAIL_PALETTE.muted};">
+      Better Flags · Ronde Tocht 11, 1507CC Zaandam · contact@betterflags.eu
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: `Your Better Flags order — ${input.reference}`,
+    html,
+  };
+}

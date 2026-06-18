@@ -7,8 +7,24 @@ import { listCustomFlags } from "@/lib/shop";
 
 export const revalidate = 300;
 
+// Curated display order for the collection grid (owner request 2026-06-17):
+// top row Vertical Banner + Beach Flags, bottom row Boat Flags + Car Flags.
+// Anything not listed keeps its default (is_featured → name) order, appended
+// after, because Array.prototype.sort is stable.
+const CUSTOM_FLAG_ORDER = [
+  "vertical banner",
+  "beach flags",
+  "boat flags",
+  "car flags",
+];
+
 export default async function CustomFlags() {
-  const flags = await listCustomFlags();
+  const rawFlags = await listCustomFlags();
+  const orderRank = (name: string) => {
+    const i = CUSTOM_FLAG_ORDER.indexOf(name.trim().toLowerCase());
+    return i === -1 ? CUSTOM_FLAG_ORDER.length : i;
+  };
+  const flags = [...rawFlags].sort((a, b) => orderRank(a.name) - orderRank(b.name));
   return (
     <div className="page-wrapper">
       <div className="global-styles w-embed" />

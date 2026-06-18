@@ -218,6 +218,15 @@ export function openCart() {
 }
 
 /**
+ * Fired by the cart drawer whenever it opens or closes, carrying the new
+ * open state in `detail.open`. Lets other fixed-position UI (e.g. the
+ * configurator's floating quote bar) get out of the drawer's way so it
+ * doesn't cover the checkout button.
+ */
+export const CART_STATE_EVENT = "bf-cart-state";
+export type CartStateChange = { open: boolean };
+
+/**
  * Σ per-piece weight × quantity across all cart lines, in integer grams.
  *
  * Missing / null line weights contribute 0 — per locked Decision #4 in

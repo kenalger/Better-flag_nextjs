@@ -350,22 +350,33 @@ export default async function CustomFlagDetail({
                                 data-fc-id="hemptex"
                                 data-fc-name="Hemptex®"
                               >
-                                <div className="sizetitle">Hemptex®</div>
-                                <div className="actual-size">
-                                  140gsm. One of a kind fully natural fabric for
-                                  flags. World&apos;s only flags made of Hemp.
-                                  High UV vastness. Most sustainable option in
-                                  the world. Every flag supports farming
-                                  communities in India.
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src="/images/material-hemptex.png"
+                                  alt=""
+                                  loading="lazy"
+                                  className="material-image"
+                                />
+                                <div className="material-body">
+                                  <span className="material-name">
+                                    Hemptex®
+                                  </span>
+                                  <div className="actual-size">
+                                    140gsm. One of a kind fully natural fabric
+                                    for flags. World&apos;s only flags made of
+                                    Hemp. High UV vastness. Most sustainable
+                                    option in the world. Every flag supports
+                                    farming communities in India.
+                                  </div>
+                                  <a
+                                    href="https://www.hemptex.earth/sustainability"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="material-learn-more"
+                                  >
+                                    Learn More
+                                  </a>
                                 </div>
-                                <a
-                                  href="https://www.hemptex.earth/sustainability"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="material-learn-more"
-                                >
-                                  Learn More
-                                </a>
                               </div>
                               <div
                                 role="listitem"
@@ -375,11 +386,19 @@ export default async function CustomFlagDetail({
                                 data-fc-id="ciclo"
                                 data-fc-name="CiCLO®"
                               >
-                                <div className="sizetitle">CiCLO®</div>
-                                <div className="actual-size">
-                                  Biologisch afbreekbaar polyester doek (110
-                                  gr/m²) met een doorschijn van de print tot
-                                  98%.
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src="/images/material-ciclo.png"
+                                  alt=""
+                                  loading="lazy"
+                                  className="material-image"
+                                />
+                                <div className="material-body">
+                                  <span className="material-name">CiCLO®</span>
+                                  <div className="actual-size">
+                                    Biodegradable polyester fabric (110 g/m²)
+                                    with up to 98% print show-through.
+                                  </div>
                                 </div>
                               </div>
                             </div>
@@ -1190,7 +1209,8 @@ export default async function CustomFlagDetail({
           flex-shrink: 0;
           object-fit: contain;
         }
-        .image-container { width: 100%; max-width: 580px; height: 700px; }
+        /* Slightly smaller than the bundled 580x700 — same layout. */
+        .image-container { width: 100%; max-width: 520px; height: 624px; }
         .image-wrapper {
           display: flex; flex-direction: column; gap: 16px;
         }
@@ -1311,25 +1331,99 @@ export default async function CustomFlagDetail({
           visibility: hidden;
         }
 
-        /* Material Select cards: inherit model-option look + Learn More CTA. */
-        .material-option { display: flex; flex-direction: column; gap: 8px; }
+        /* Material Select — image-forward cards (the fabric image is the
+           hero). Two cards locked SIDE BY SIDE (left/right), never stacked
+           up/down: force the material container to a fixed 2-col grid. The
+           bundled .model-option pins height:196px + fixed width + center
+           alignment, so override all of it. */
+        .collection-list-5:has(.material-option),
+        .model-types:has(.material-option) {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px;
+        }
+        .material-option {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          justify-content: flex-start;
+          gap: 12px;
+          width: 100%;
+          height: auto;
+          padding: 12px;
+          text-align: left;
+          overflow: visible;
+          background: #fff;
+          border: 1.5px solid #e7e2da;
+          border-radius: 16px;
+          position: relative;
+        }
+        /* The hero image: large, fills the card width. */
+        .material-option .material-image {
+          display: block;
+          width: 100%;
+          aspect-ratio: 4 / 3;
+          object-fit: cover;
+          border-radius: 12px;
+          transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        .material-option:hover .material-image {
+          transform: translateY(-2px);
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+        }
+        /* Clear selected state: brand-purple check badge over the image. */
+        .material-option.selected::after {
+          content: "✓";
+          position: absolute;
+          top: 18px;
+          right: 18px;
+          width: 26px;
+          height: 26px;
+          border-radius: 50%;
+          background: #5757db;
+          color: #fff;
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 26px;
+          text-align: center;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+        /* Resilient material name: the hero image already shows the brand name,
+           so keep the text label in the DOM but visually hidden (searchable,
+           translatable, screen-reader readable) without re-showing a title. */
+        .material-option .material-name {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0 0 0 0);
+          white-space: nowrap;
+          border: 0;
+        }
+        .material-option .actual-size {
+          font-size: 0.8rem;
+          color: #7e6f67;
+          line-height: 1.4;
+        }
+        /* Learn More — a plain clickable text link, not a button. */
         .material-option .material-learn-more {
           align-self: flex-start;
-          margin-top: 8px;
-          padding: 6px 14px;
+          margin-top: 16px;
+          padding: 0;
+          background: none;
+          border: 0;
           font-family: Spacegrotesk, Arial, sans-serif;
-          font-size: 12px;
+          font-size: 13px;
           font-weight: 600;
           color: #5757DB;
-          background: rgba(87, 87, 219, 0.08);
-          border: 1px solid rgba(87, 87, 219, 0.4);
-          border-radius: 999px;
-          text-decoration: none;
-          transition: all 0.2s ease;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+          transition: color 0.2s ease;
         }
         .material-option .material-learn-more:hover {
-          background: rgba(87, 87, 219, 0.16);
-          border-color: #5757DB;
+          color: #3d3da8;
         }
 
         /* Delivery Routing reveal: only visible after CiCLO® is picked. */

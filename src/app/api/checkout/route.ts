@@ -4,6 +4,15 @@ import { getStripe } from "@/lib/stripe";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { ALLOWED_COUNTRIES, zoneFor } from "@/lib/shipping-zones";
 import { quoteShipping } from "@/lib/shipping-rates";
+import {
+  sendJobOrderEmail,
+  isCustomItem,
+  type StoredCustomItem,
+} from "@/lib/job-order";
+import {
+  sendCustomerInvoiceEmail,
+  type InvoiceSnapshotItem,
+} from "@/lib/customer-invoice";
 
 type ShippingAddressInput = {
   fullName?: string;
@@ -92,6 +101,7 @@ type ItemSnapshot =
       quantity: number;
       unitAmount: number;
       currency: string;
+      imageUrl: string | null;
     }
   | {
       kind: "custom";
@@ -103,6 +113,7 @@ type ItemSnapshot =
       selections: CustomClientSelections;
       totals: CustomClientItem["totals"];
       design: CustomClientItem["design"];
+      imageUrl: string | null;
     };
 
 function summariseCustom(item: CustomClientItem): string {
@@ -275,6 +286,7 @@ export async function POST(request: Request) {
       quantity: qty,
       unitAmount,
       currency,
+      imageUrl: sku.main_image_url ?? item.imageUrl ?? null,
     });
   }
 
@@ -336,6 +348,7 @@ export async function POST(request: Request) {
       selections: item.selections,
       totals: item.totals,
       design: item.design,
+      imageUrl: item.imageUrl ?? null,
     });
   }
 
@@ -368,6 +381,95 @@ export async function POST(request: Request) {
     .toString(36)
     .slice(2, 8)
     .toUpperCase()}`;
+
+  // ----- Stripe-less DEV fallback -------------------------------------------
+  // When STRIPE_SECRET_KEY is unset we can't create a Checkout session. To let
+  // the owner test the order → Job Order email pipeline locally, persist the
+  // order as paid and fire the production email directly (the SAME
+  // `sendJobOrderEmail` the webhook uses), then send the browser to the
+  // success page. This branch is impossible in prod, where STRIPE_SECRET_KEY
+  // is always set. See skills/jobOrderEmail.md.
+  if (!process.env.STRIPE_SECRET_KEY) {
+    const { error: insertErr } = await supabase.from("stripe_orders").insert({
+      reference,
+      status: "paid",
+      amount_total_cents: totalCents,
+      currency,
+      items: itemSnapshot,
+      customer_email: customerEmail ?? null,
+      customer_name: addr.fullName ?? null,
+    });
+    if (insertErr) {
+      return NextResponse.json(
+        { error: `Could not create order: ${insertErr.message}` },
+        { status: 500 },
+      );
+    }
+
+    let emailResult: Awaited<ReturnType<typeof sendJobOrderEmail>> | undefined;
+    if (hasCustom) {
+      // itemSnapshot's custom arm carries a superset of StoredCustomItem's
+      // fields (its `totals` has extra keys), so the type guard can't narrow
+      // structurally — cast after the runtime `kind === "custom"` filter.
+      const customs = itemSnapshot.filter(
+        isCustomItem,
+      ) as unknown as StoredCustomItem[];
+      try {
+        emailResult = await sendJobOrderEmail(reference, customs);
+      } catch (err) {
+        console.error(
+          `[checkout:dev] Job Order email failed for ${reference}:`,
+          err,
+        );
+      }
+    }
+
+    // Send the customer their order confirmation / invoice (every order,
+    // RTB or custom). Best-effort — never blocks the order.
+    try {
+      const countryName =
+        ALLOWED_COUNTRIES.find((c) => c.code === countryCode)?.name ??
+        countryCode;
+      const shipTo = [
+        addr.fullName,
+        addr.street,
+        [addr.city, addr.state, addr.zip].filter(Boolean).join(", "),
+        countryName,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      await sendCustomerInvoiceEmail({
+        reference,
+        customerEmail,
+        customerName: addr.fullName ?? null,
+        shipTo,
+        items: itemSnapshot as unknown as InvoiceSnapshotItem[],
+        currency,
+        totalCents,
+        shippingCents,
+        shippingKind: shippingQuote.kind,
+        zone,
+        totalWeightGrams,
+        siteUrl: new URL(request.url).origin,
+      });
+    } catch (err) {
+      console.error(
+        `[checkout:dev] customer invoice email failed for ${reference}:`,
+        err,
+      );
+    }
+
+    console.warn(
+      `[checkout:dev] STRIPE_SECRET_KEY unset — order ${reference} marked paid WITHOUT payment. Test mode only. Job Order email:`,
+      emailResult ?? "(no custom lines)",
+    );
+    // Relative URL so the browser stays on the current origin (localhost in
+    // dev) instead of bouncing to NEXT_PUBLIC_SITE_URL (the live domain).
+    return NextResponse.json({
+      url: `/order/success?ref=${reference}`,
+      reference,
+    });
+  }
 
   // Pre-insert the order so the webhook can match by `client_reference_id`
   // and update its status when payment completes.

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   openCart,
   useCart,
+  CART_STATE_EVENT,
   type CartOption,
+  type CartStateChange,
   type CustomCartItem,
 } from "@/lib/cart";
 import {
@@ -13,6 +15,7 @@ import {
   type AccessoryChange,
   type FlagQtyChange,
 } from "./AccessoryCard";
+import { NAV_STATE_EVENT } from "@/components/Navigation";
 import {
   BEACH_FLAG_WEIGHTS_GRAMS,
   toShape,
@@ -127,7 +130,28 @@ export default function QuoteWidget({
   // moment the user changes any configuration selection (effect below), so a
   // shopper building a second flag gets the quote bar back automatically.
   const [dismissed, setDismissed] = useState(false);
+  // Slide the floating quote bar out of view while a full-screen overlay is
+  // open (the cart drawer or the nav menu) so it doesn't sit on top of the
+  // drawer's checkout button or the menu.
+  const [cartOpen, setCartOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const overlayOpen = cartOpen || navOpen;
   const widgetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleCart = (event: Event) => {
+      setCartOpen((event as CustomEvent<CartStateChange>).detail.open);
+    };
+    const handleNav = (event: Event) => {
+      setNavOpen((event as CustomEvent<{ open: boolean }>).detail.open);
+    };
+    window.addEventListener(CART_STATE_EVENT, handleCart);
+    window.addEventListener(NAV_STATE_EVENT, handleNav);
+    return () => {
+      window.removeEventListener(CART_STATE_EVENT, handleCart);
+      window.removeEventListener(NAV_STATE_EVENT, handleNav);
+    };
+  }, []);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
@@ -477,43 +501,110 @@ export default function QuoteWidget({
       {/* Floating widget — slim single row, pinned bottom-right. Inline styles
           override the Webflow `.next-step` column layout + bottom-left anchor so
           it stays compact and clear of the flag preview. Hidden after add-to-cart
-          (see `dismissed`). */}
+          (see `dismissed`). The button keeps its Webflow look (orange bg + white
+          text from `.next-step-button` / `.text-block-35`) — only the surrounding
+          layout, hierarchy and motion are styled here. */}
+      <style>{`
+        @keyframes qw-rise {
+          from { opacity: 0; transform: translateY(16px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .qw-bar {
+          animation: qw-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+          box-shadow: 0 1px 2px rgba(40, 30, 20, 0.04),
+                      0 12px 28px -10px rgba(40, 30, 20, 0.22);
+          transition: box-shadow 0.25s ease, transform 0.25s ease;
+        }
+        .qw-bar:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 2px 4px rgba(40, 30, 20, 0.05),
+                      0 18px 40px -12px rgba(40, 30, 20, 0.30);
+        }
+        .qw-cta {
+          transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+          box-shadow: 0 6px 16px -6px rgba(228, 121, 68, 0.6);
+        }
+        .qw-cta[data-ready="true"]:hover { transform: translateY(-1px); filter: brightness(1.04); }
+        .qw-cta[data-ready="true"]:active { transform: translateY(0); }
+        .qw-cta[data-ready="true"]:hover .qw-arrow { transform: translateX(3px); }
+        .qw-arrow { transition: transform 0.18s ease; }
+      `}</style>
+      {/* Positioning layer — owns the fixed bottom-right anchor and the
+          slide-away when the cart drawer opens. Kept separate from the inner
+          `.qw-bar` card so the card's entrance + hover transforms don't fight
+          this layer's hide transform. */}
       <div
-        className="next-step"
         style={{
+          position: "fixed",
           inset: "auto 2% 2% auto",
+          zIndex: 101,
+          display: dismissed ? "none" : "block",
+          transform: overlayOpen ? "translateY(180%)" : "translateY(0)",
+          opacity: overlayOpen ? 0 : 1,
+          pointerEvents: overlayOpen ? "none" : "auto",
+          transition:
+            "transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease",
+        }}
+      >
+      <div
+        className="next-step qw-bar"
+        style={{
+          position: "relative",
+          inset: "auto",
           flexFlow: "row",
           alignItems: "center",
-          columnGap: 12,
-          padding: "8px 8px 8px 16px",
-          maxWidth: "min(94vw, 580px)",
-          display: dismissed ? "none" : "flex",
+          columnGap: 16,
+          padding: "10px 10px 10px 20px",
+          borderRadius: 16,
+          maxWidth: "min(94vw, 600px)",
+          display: "flex",
         }}
       >
         <div
-          className="item-list"
-          title={summaryChip || flagName}
           style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: "#5757db",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            maxWidth: 170,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            minWidth: 0,
           }}
         >
-          {summaryChip || (
-            <span style={{ opacity: 0.6 }}>{flagName}</span>
-          )}
+          <span
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              letterSpacing: "0.09em",
+              textTransform: "uppercase",
+              color: "#b3a79d",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {flagName}
+          </span>
+          <div
+            className="item-list"
+            title={summaryChip || "Pick your options to see a price"}
+            style={{
+              fontSize: 14,
+              fontWeight: 600,
+              lineHeight: 1.2,
+              color: summaryChip ? "#5757db" : "#a99e95",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              maxWidth: 190,
+            }}
+          >
+            {summaryChip || "Choose your options"}
+          </div>
         </div>
 
         <span
           aria-hidden
           style={{
             width: 1,
-            height: 22,
-            background: "#e7e2da",
+            height: 34,
+            background:
+              "linear-gradient(to bottom, transparent, #e7e2da 22%, #e7e2da 78%, transparent)",
             flex: "none",
           }}
         />
@@ -521,40 +612,56 @@ export default function QuoteWidget({
         <div
           className="text-block-36"
           style={{
-            fontSize: 13,
-            color: "#7e6f67",
-            whiteSpace: "nowrap",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            gap: 1,
             border: "none",
+            whiteSpace: "nowrap",
           }}
         >
-          <strong className="total-items">{itemCount} items</strong>{" "}
-          <strong className="total-price" style={{ color: "#5757db" }}>
+          <strong
+            className="total-price"
+            style={{ fontSize: 20, fontWeight: 700, color: "#5757db", lineHeight: 1.1 }}
+          >
             {formatEuro(total)}
-          </strong>{" "}
-          <span style={{ opacity: 0.7 }}>excl. VAT</span>
+          </strong>
+          <span style={{ fontSize: 11.5, color: "#9c8f86", fontWeight: 500 }}>
+            <span className="total-items">{itemCount}</span>
+            {itemCount === 1 ? " item" : " items"} · excl. VAT
+          </span>
         </div>
 
         <div
-          className="next-step-button"
+          className="next-step-button qw-cta"
           role="button"
           tabIndex={0}
           aria-disabled={!canProceed}
+          data-ready={canProceed}
+          title={
+            canProceed
+              ? "Review your order"
+              : "Complete the required selections to continue"
+          }
           onClick={handleNextStep}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") handleNextStep();
           }}
           style={{
-            padding: "10px 18px",
-            borderRadius: 10,
+            padding: "12px 22px",
+            borderRadius: 12,
             flex: "none",
             cursor: canProceed ? "pointer" : "not-allowed",
-            opacity: canProceed ? 1 : 0.55,
+            opacity: canProceed ? 1 : 0.5,
           }}
         >
           <div className="text-block-35" style={{ fontSize: 14 }}>
             Next Step
           </div>
-          <span aria-hidden style={{ color: "#fff", fontWeight: 700 }}>
+          <span
+            className="qw-arrow"
+            aria-hidden
+            style={{ color: "#fff", fontWeight: 700, display: "inline-block" }}
+          >
             →
           </span>
         </div>
@@ -565,20 +672,21 @@ export default function QuoteWidget({
               position: "absolute",
               bottom: "100%",
               right: 0,
-              marginBottom: 8,
+              marginBottom: 10,
               fontSize: 12,
               color: "#c0392b",
               background: "#fff",
               border: "1px solid #f0c0b8",
-              borderRadius: 8,
-              padding: "6px 10px",
+              borderRadius: 10,
+              padding: "8px 12px",
               maxWidth: 280,
-              boxShadow: "0 4px 14px rgba(0,0,0,0.10)",
+              boxShadow: "0 8px 24px -8px rgba(0,0,0,0.18)",
             }}
           >
             {submitMessage}
           </div>
         )}
+      </div>
       </div>
 
       {/* Modal */}

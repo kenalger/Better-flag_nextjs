@@ -119,8 +119,8 @@ export default async function OrderSuccessPage({
             </div>
           </div>
         </div>
-        <Footer />
       </main>
+      <Footer />
       <ClearCartOnMount />
     </div>
   );

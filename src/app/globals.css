@@ -285,6 +285,24 @@ details.faq[open] .faq_minus {
   white-space: nowrap;
 }
 
+/*
+ * Seamless loop fix. Both `.marquee_mover` copies MUST be identical width
+ * (same item gap) or each translateX(-100%) drifts and the two copies overlap
+ * at the seam. We also kill the inter-copy gap on the container and re-add that
+ * spacing as the mover's own `padding-left`, so the gap at the seam matches the
+ * gap between items and translateX(-100%) (which includes padding) lands the
+ * second copy exactly where the first started. Scoped under `.section_marquee`
+ * to win over better-flags.webflow.css without an !important.
+ */
+.section_marquee .marquee {
+  column-gap: 0;
+  gap: 0;
+}
+
+.section_marquee .marquee_mover {
+  padding-left: 1.5rem;
+}
+
 .m_item {
   flex-shrink: 0;
 }

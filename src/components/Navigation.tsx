@@ -4,6 +4,13 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+/**
+ * Fired whenever the full-screen nav menu opens or closes (`detail.open`).
+ * Lets fixed-position UI like the configurator's floating quote bar slide
+ * out of the way so it doesn't sit on top of the menu overlay.
+ */
+export const NAV_STATE_EVENT = "bf-nav-state";
+
 export default function Navigation() {
   const pathname = usePathname();
   // Routes that start the navbar transparent and fade to solid on scroll —
@@ -26,6 +33,14 @@ export default function Navigation() {
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
+  }, [menuOpen]);
+
+  // Broadcast open/close so the configurator's floating quote bar can move
+  // out of the way of the full-screen menu overlay.
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent(NAV_STATE_EVENT, { detail: { open: menuOpen } }),
+    );
   }, [menuOpen]);
 
   const solidNav = !transparentAtTop || scrolled || menuOpen;

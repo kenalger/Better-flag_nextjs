@@ -8,21 +8,15 @@ import {
   pickShippingMethod,
   type IntervlagOrder,
 } from "@/lib/intervlag-xml";
-import { sendEmail } from "@/lib/email";
-import { renderJobOrder, type JobOrderLine } from "@/lib/email-templates";
-
-// Single production address for now. The Hemptex / China split goes here
-// once owner confirms the second destination — see skills/jobOrderEmail.md.
-const PRODUCTION_EMAIL = "okapokafernado@gmail.com";
-
-// Default Ship-To block on Job Orders. Mirrors the reference PDF.
-const SHIP_TO = {
-  name: "Production Partner",
-  company: "Better Flags",
-  address: "Dokkum, NL",
-  phone: "+31 85 2033 509",
-  email: "niek@betterflags.eu",
-};
+import {
+  sendJobOrderEmail,
+  isCustomItem,
+  type StoredCustomItem,
+} from "@/lib/job-order";
+import {
+  sendCustomerInvoiceEmail,
+  type InvoiceSnapshotItem,
+} from "@/lib/customer-invoice";
 
 export const runtime = "nodejs";
 // Webhook routes must NOT be cached.
@@ -33,150 +27,9 @@ const TURNAROUND_DAYS = {
   express: 3,
 };
 
-type StoredCustomItem = {
-  kind: "custom";
-  flagSlug: string;
-  flagName: string;
-  quantity: number;
-  unitAmount: number;
-  currency: string;
-  selections: {
-    model: { id: string; name: string } | null;
-    size: { id: string; name: string } | null;
-    pricing: { id: string; name: string; quantity?: number } | null;
-    configuration: { id: string; name: string } | null;
-    accessories: { id: string; name: string; quantity?: number }[];
-    delivery: { id: string; name: string };
-    designService: { id: string; name: string; price?: number } | null;
-  };
-  totals: {
-    subtotal: number;
-    deliveryPrice: number;
-    designPrice: number;
-    total: number;
-  };
-  design: { url: string; name: string } | null;
-};
-
 type StoredItem =
   | { kind: "rtb" }
   | StoredCustomItem;
-
-function isCustomItem(item: unknown): item is StoredCustomItem {
-  return (
-    !!item &&
-    typeof item === "object" &&
-    (item as { kind?: string }).kind === "custom"
-  );
-}
-
-/**
- * Pick a human-readable production route label for the Job Order.
- * Resolution order matches the configurator (`resolveModule()` in
- * pricing-modules.ts): material first, then CiCLO delivery routing.
- *
- * Falls back to a generic label when selections are missing — we'd rather
- * email production a "(unknown)" tag than skip the dispatch entirely.
- */
-function productionRouteLabel(item: StoredCustomItem): string {
-  const material = item.selections.designService?.name || ""; // placeholder
-  // Material lives on selections.material in newer cart shapes; older
-  // entries don't carry it, so we infer from the delivery option name.
-  const materialFromSelections =
-    (item.selections as { material?: { name?: string } | null }).material?.name ?? "";
-  const m = (materialFromSelections || material).toLowerCase();
-  const delivery = (item.selections.delivery?.name ?? "").toLowerCase();
-
-  if (m.includes("hemptex")) return "MODULE 3: HEMPTEX® NETHERLANDS";
-  if (delivery.includes("interflag") || delivery.includes("5 day"))
-    return "MODULE 2: INTERFLAG (CiCLO® MADE IN NL)";
-  return "MODULE 1: MADE IN CHINA (CiCLO®)";
-}
-
-function targetDeliveryFromRoute(route: string, now: Date): string {
-  const days = route.startsWith("MODULE 2") ? 7 : 21;
-  const dt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-  return dt.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function finishingDescription(item: StoredCustomItem): string {
-  const parts: string[] = [];
-  const config = item.selections.configuration?.name;
-  if (config) parts.push(`Config: ${config}`);
-  if (item.selections.accessories.length > 0) {
-    parts.push(
-      `Accessories: ${item.selections.accessories
-        .map((a) => `${a.name} ×${a.quantity ?? 1}`)
-        .join(", ")}`,
-    );
-  }
-  return parts.join(" · ");
-}
-
-/**
- * Send one Job Order email per paid order, covering every custom line.
- * Failure to send is logged but does not throw — production email is a
- * notification, not a blocker for the order being marked paid.
- */
-async function sendJobOrderEmail(
-  reference: string,
-  customItems: StoredCustomItem[],
-) {
-  if (customItems.length === 0) return;
-
-  const now = new Date();
-  // All lines in a single order share a production route. Pick from the
-  // first line; a mixed-route cart is unusual and shows the dominant route.
-  const route = productionRouteLabel(customItems[0]);
-
-  const lines: JobOrderLine[] = customItems.map((c) => ({
-    sku:
-      ((c as { catalogSku?: string }).catalogSku as string | undefined) ?? "—",
-    flagName: `${c.flagName}${c.selections.model?.name ? ` (${c.selections.model.name})` : ""}`,
-    finishing: finishingDescription(c) || "Standard finishing.",
-    dimensions: c.selections.size?.name ?? "—",
-    quantity: c.selections.pricing?.quantity ?? c.quantity,
-    designUrl: c.design?.url ?? null,
-    designFilename: c.design?.name ?? null,
-  }));
-
-  const dateIssued = now.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-
-  const { subject, html } = renderJobOrder({
-    poNumber: reference,
-    dateIssued,
-    targetDelivery: targetDeliveryFromRoute(route, now),
-    productionRoute: route,
-    shippingTerms: "DDU (Duty Unpaid)",
-    shipTo: SHIP_TO,
-    lines,
-    notes: [
-      route.includes("HEMPTEX")
-        ? "Material Constraints: Use ONLY 140GSM Hemptex natural hemp fabric. No substitutions."
-        : "Material Constraints: Use specified CiCLO® biodegradable polyester per route.",
-      "Finishing Rules: Follow per-line finishing notes exactly. Flag any deviation back to operations.",
-      `Packaging: Label all boxes clearly with Order: ${reference}.`,
-    ],
-  });
-
-  const res = await sendEmail({
-    to: PRODUCTION_EMAIL,
-    subject,
-    html,
-    replyTo: "contact@betterflags.eu",
-  });
-  if (!res.ok) {
-    console.error(`[webhook] Job Order email failed for ${reference}:`, res.error);
-  }
-}
 
 /**
  * Build + persist an Intervlag order row for a single paid custom-flag line.
@@ -339,21 +192,69 @@ export async function POST(request: Request) {
       })
       .eq("reference", reference);
 
+    // Load the order snapshot once — used by both the customer invoice
+    // (every order) and the custom-flag → Intervlag dispatch (custom only).
+    const { data: orderRow, error: orderErr } = await supabase
+      .from("stripe_orders")
+      .select("items, amount_total_cents, currency")
+      .eq("reference", reference)
+      .maybeSingle();
+    if (orderErr) {
+      console.warn(
+        `webhook: could not load stripe_orders for ${reference}: ${orderErr.message}`,
+      );
+    }
+    const items = (orderRow?.items ?? []) as StoredItem[];
+
+    // Email the customer their order confirmation / invoice — every order
+    // (RTB or custom). Best-effort: a failure logs but never blocks the
+    // paid update or the production dispatch.
+    try {
+      const ship = session.collected_information?.shipping_details ?? null;
+      const cust = session.customer_details ?? null;
+      const address = ship?.address ?? cust?.address ?? null;
+      const shipTo = [
+        ship?.name ?? cust?.name ?? "",
+        address?.line1 ?? "",
+        address?.line2 ?? "",
+        [address?.city, address?.state, address?.postal_code]
+          .filter(Boolean)
+          .join(", "),
+        address?.country ?? "",
+      ]
+        .filter((l) => l && l.trim())
+        .join("\n");
+      const meta = session.metadata ?? {};
+      const siteUrl =
+        process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+        new URL(request.url).origin;
+      await sendCustomerInvoiceEmail({
+        reference,
+        customerEmail: cust?.email ?? null,
+        customerName: cust?.name ?? null,
+        shipTo,
+        items: items as unknown as InvoiceSnapshotItem[],
+        currency: (orderRow?.currency as string) ?? "EUR",
+        totalCents: (orderRow?.amount_total_cents as number) ?? 0,
+        shippingCents: Math.round(
+          Number(meta.shipping_eur ?? 0) * 100,
+        ),
+        shippingKind: meta.shipping_kind ?? "fixed",
+        zone: Number(meta.shipping_zone ?? 3),
+        totalWeightGrams: Number(meta.total_weight_grams ?? 0),
+        siteUrl,
+      });
+    } catch (err) {
+      console.error(
+        `webhook: customer invoice email failed for ${reference}:`,
+        err,
+      );
+    }
+
     // Fan out custom-flag lines to Intervlag. We use the metadata flag set
     // at checkout-creation time as a cheap gate — pure ready-to-buy orders
     // skip the lookup entirely.
     if (session.metadata?.has_custom === "1") {
-      const { data: orderRow, error: orderErr } = await supabase
-        .from("stripe_orders")
-        .select("items")
-        .eq("reference", reference)
-        .maybeSingle();
-      if (orderErr) {
-        console.warn(
-          `webhook: could not load stripe_orders.items for ${reference}: ${orderErr.message}`,
-        );
-      }
-      const items = (orderRow?.items ?? []) as StoredItem[];
       const customs = items.filter(isCustomItem);
 
       // Email the Job Order to production. Send is best-effort: a failure

@@ -502,7 +502,7 @@ export default async function Home() {
                 </div>
               ))}
             </div>
-            <div className="marquee_mover">
+            <div className="marquee_mover stats" aria-hidden="true">
               {["Built to Last", "Eco-Smart Choice", "Premium Craftsmanship", "Trusted Worldwide", "Built to Last", "Built to Last", "Eco-Smart Choice", "Premium Craftsmanship", "Trusted Worldwide", "Built to Last"].map((text, i) => (
                 <div className="m_item" key={`b-${i}`}>
                   <div>{text}</div>

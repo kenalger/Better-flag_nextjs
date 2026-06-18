@@ -40,8 +40,8 @@ export default function OrderCancelledPage() {
             </div>
           </div>
         </div>
-        <Footer />
       </main>
+      <Footer />
     </div>
   );
 }
