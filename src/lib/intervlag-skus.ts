@@ -91,6 +91,10 @@ export function sizeCode(flagSlug: string, sizeName: string | null): string {
 // TODO(intervlag): confirm finishing tokens. Default to empty bracket.
 const CONFIG_FINISHING: Record<string, string[]> = {
   "Flag Only": [],
+  // Beach Flags Base Configuration labels (page.tsx#BASE_CONFIG_OPTIONS).
+  "Include Frame": ["FRAME"],
+  "Complete Set (Frame + Bag)": ["FRAME", "BAG"],
+  // Legacy DB configuration names (kept for back-compat with older orders).
   "Flag + Frame": ["FRAME"],
   "Luxury Set": ["FRAME", "BAG"],
 };

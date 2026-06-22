@@ -258,9 +258,52 @@ export async function POST(request: Request) {
       const customs = items.filter(isCustomItem);
 
       // Email the Job Order to production. Send is best-effort: a failure
-      // here logs but does not block the order from being marked paid.
+      // here logs but does not block the order from being marked paid. The
+      // Ship-To block comes from the shopper's checkout shipping + contact
+      // info (Stripe collected_information / customer_details), NOT a
+      // hardcoded address.
       try {
-        await sendJobOrderEmail(reference, customs);
+        // Shipping address source of truth (Decision #2): the /checkout form
+        // pre-fills it onto the Stripe Customer and shipping_address_collection
+        // is OFF, so session.collected_information.shipping_details is usually
+        // null. Resolve in priority order: session shipping → attached Customer
+        // shipping → customer_details (billing) fallback.
+        const joShip = session.collected_information?.shipping_details ?? null;
+        const joCust = session.customer_details ?? null;
+        let custShip: Stripe.Customer["shipping"] | null = null;
+        const customerId =
+          typeof session.customer === "string"
+            ? session.customer
+            : session.customer?.id ?? null;
+        if (!joShip && customerId) {
+          try {
+            const c = await getStripe().customers.retrieve(customerId);
+            if (!("deleted" in c)) custShip = c.shipping ?? null;
+          } catch (err) {
+            console.error(
+              `webhook: customer retrieve failed for Job Order ${reference}:`,
+              err,
+            );
+          }
+        }
+        const joAddr =
+          joShip?.address ?? custShip?.address ?? joCust?.address ?? null;
+        const joAddressLine = [
+          joAddr?.line1,
+          joAddr?.line2,
+          [joAddr?.city, joAddr?.state, joAddr?.postal_code]
+            .filter(Boolean)
+            .join(", "),
+          joAddr?.country,
+        ]
+          .filter((l) => l && String(l).trim())
+          .join(", ");
+        await sendJobOrderEmail(reference, customs, {
+          name: joShip?.name ?? custShip?.name ?? joCust?.name ?? null,
+          address: joAddressLine,
+          phone: custShip?.phone ?? joCust?.phone ?? null,
+          email: joCust?.email ?? null,
+        });
       } catch (err) {
         console.error(
           `webhook: Job Order email failed for ${reference}:`,

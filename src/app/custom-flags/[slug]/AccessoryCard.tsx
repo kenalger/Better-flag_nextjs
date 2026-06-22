@@ -119,6 +119,23 @@ export default function AccessoryCard({
         />
       )}
       <div className="text-block-13">{accessory.name}</div>
+      {accessory.skuCode && (
+        <span
+          className="accessory-sku"
+          style={{
+            display: "inline-block",
+            fontFamily:
+              'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+            fontSize: 11,
+            letterSpacing: 0.2,
+            color: "#7e6f67",
+            marginTop: 2,
+          }}
+          aria-label={`SKU ${accessory.skuCode}`}
+        >
+          {accessory.skuCode}
+        </span>
+      )}
       <div className="price-container">
         <div className="accessories-price">{priceLabel}</div>
         <div

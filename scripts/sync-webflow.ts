@@ -89,6 +89,17 @@ const str = (v: unknown): string | null =>
 
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
+/**
+ * Coerce a Webflow weight field to integer grams. The canonical storage
+ * unit is grams (integer); see skills/unit_measurement.md. If editors
+ * author in kg, divide outside this helper and pass the resulting number.
+ * Returns null when the value is missing or non-numeric.
+ */
+const grams = (v: unknown): number | null => {
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.round(v);
+};
+
 const bool = (v: unknown, fallback = false): boolean =>
   typeof v === "boolean" ? v : fallback;
 
@@ -265,6 +276,10 @@ async function main() {
           length: num(s.fieldData.length),
           height: num(s.fieldData.height),
           weight: num(s.fieldData.weight),
+          // Canonical shipping-calc weight column. Editor authors a
+          // Webflow integer field named "weight-grams". See
+          // skills/unit_measurement.md.
+          weight_grams: grams(s.fieldData["weight-grams"]),
           billing_method: str(s.fieldData["ec-sku-billing-method"]),
         };
       })
@@ -331,6 +346,11 @@ async function main() {
       discount: str(a.fieldData.discount),
       discounted_price: str(a.fieldData["discounted-price"]),
       details: str(a.fieldData.details),
+      // Catalog SKU (e.g. ACC-BASE-BLK). Webflow field "sku".
+      // Editor populates the 11 PDF codes; NULL until then.
+      sku_code: str(a.fieldData.sku),
+      // Shipping weight in integer grams. Webflow field "weight-grams".
+      weight_grams: grams(a.fieldData["weight-grams"]),
     })),
   );
 
@@ -343,6 +363,12 @@ async function main() {
       slug: str(x.fieldData.slug) ?? x.id,
       mini_label: str(x.fieldData["mini-label"]),
       size_image_url: imageUrl(x.fieldData["size-image"]),
+      // Shipping weight per size, integer grams. Webflow field
+      // "weight-grams". For Beach Flag sizes the canonical values live
+      // in src/lib/pricing-modules.ts (BEACH_FLAG_WEIGHTS_GRAMS); leave
+      // the Webflow field empty there and the column stays NULL. Other
+      // custom-flag categories should populate this in Webflow.
+      weight_grams: grams(x.fieldData["weight-grams"]),
     })),
   );
 

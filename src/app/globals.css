@@ -286,13 +286,22 @@ details.faq[open] .faq_minus {
 }
 
 /*
- * Seamless loop fix. Both `.marquee_mover` copies MUST be identical width
- * (same item gap) or each translateX(-100%) drifts and the two copies overlap
- * at the seam. We also kill the inter-copy gap on the container and re-add that
- * spacing as the mover's own `padding-left`, so the gap at the seam matches the
- * gap between items and translateX(-100%) (which includes padding) lands the
- * second copy exactly where the first started. Scoped under `.section_marquee`
- * to win over better-flags.webflow.css without an !important.
+ * Seamless loop. ALL inter-item spacing lives in a single uniform
+ * `margin-right` on every `.m_item` — including each mover copy's LAST item —
+ * so the gap between items WITHIN a copy and the gap at the seam (last item of
+ * copy A → first item of copy B) are identical by construction. Both
+ * `.marquee_mover` copies are identical markup, so each translateX(-100%)
+ * covers exactly one copy width and the loop is seamless.
+ *
+ * Previous approach mixed mover `padding-left` + per-item `padding-left` + a
+ * `gap`, which left the trailing item of each copy with no trailing space:
+ * the seam gap depended on the next copy's leading padding and could collapse
+ * (visible text overlap at the seam). Killing gap/padding everywhere and
+ * pushing spacing entirely onto `margin-right` removes that asymmetry.
+ *
+ * Scoped under `.section_marquee` to win over better-flags.webflow.css (which
+ * applies its own gap + per-item padding-left, and a responsive `gap` on the
+ * mover) without `!important`.
  */
 .section_marquee .marquee {
   column-gap: 0;
@@ -300,11 +309,15 @@ details.faq[open] .faq_minus {
 }
 
 .section_marquee .marquee_mover {
-  padding-left: 1.5rem;
+  column-gap: 0;
+  gap: 0;
+  padding-left: 0;
 }
 
-.m_item {
-  flex-shrink: 0;
+.section_marquee .m_item {
+  flex: 0 0 auto;
+  padding-left: 0;
+  margin-right: 3rem;
 }
 
 /* Marquee icons - ensure proper display */
@@ -441,4 +454,83 @@ a {
   display: block;
   padding-top: 8px;
   padding-bottom: 8px;
+}
+
+/* ===================== */
+/* "Two Materials" grid  */
+/* ===================== */
+
+/* CiCLO / Hemptex 2-up cards in the product-feature column, above the
+   "Product Features:" list, on the Beach Flags custom-flag page. */
+.materials_block {
+  margin-top: 2rem;
+  margin-bottom: 2.5rem;
+}
+.materials_block .overline {
+  font-size: 1.5rem;
+  margin-bottom: 1.25rem;
+}
+.materials_grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2rem;
+}
+.material_card {
+  display: flex;
+  flex-direction: column;
+}
+.material_img {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-bottom: 1.25rem;
+}
+.material_title {
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.material_desc {
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+@media screen and (max-width: 767px) {
+  .materials_grid {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+}
+
+/* Hemptex® vs CiCLO® comparison table (Beach Flags page). */
+.comparison_block {
+  margin-top: 1.5rem;
+}
+.comparison_table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.comparison_table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  margin-top: 0.75rem;
+}
+.comparison_table th,
+.comparison_table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+.comparison_table thead th {
+  font-weight: 700;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.25);
+}
+.comparison_table tbody th {
+  font-weight: 600;
+  white-space: nowrap;
 }

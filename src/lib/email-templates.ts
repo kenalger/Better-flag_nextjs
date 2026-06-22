@@ -70,6 +70,7 @@ export type InvoiceLine = {
 export type CustomerInvoiceInput = {
   reference: string;
   dateIssued: string;        // already-formatted human string
+  estimatedDelivery?: string | null; // formatted ETA from production module; null on pure-RTB
   customerName?: string | null;
   shipTo?: string | null;    // multi-line address block (\n separated)
   currency: string;
@@ -376,12 +377,10 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
             <div style="font-weight:800;font-size:22px;color:#ffffff;letter-spacing:.3px;line-height:1.2;">Better Flags <span style="font-weight:500;opacity:.85;">| CiCLO Flags</span></div>
             <div style="color:#cfccf5;font-size:12px;margin-top:6px;letter-spacing:.4px;text-transform:uppercase;">Order confirmation &amp; invoice</div>
           </td>
-          <td align="right" style="vertical-align:middle;width:104px;padding-left:14px;">
-            <div style="display:inline-block;background:#ffffff;border-radius:10px;padding:8px 10px;line-height:0;">
-              <img src="${escapeHtml(
-                input.logoUrl,
-              )}" alt="Better Flags" width="84" height="60" style="display:block;width:84px;height:60px;border:0;object-fit:contain;" />
-            </div>
+          <td align="right" style="vertical-align:middle;width:128px;padding-left:14px;">
+            <img src="${escapeHtml(
+              input.logoUrl,
+            )}" alt="Better Flags · CiCLO" width="118" height="84" style="display:block;width:118px;height:84px;border:0;object-fit:contain;margin-left:auto;" />
           </td>
         </tr>
       </table>
@@ -394,21 +393,33 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
         ${greetingName} we&apos;ve received your order and it&apos;s now being processed.
         Here&apos;s a summary of what you purchased.
       </p>
-      <table role="presentation" cellspacing="0" cellpadding="0">
-        <tr>
-          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Order reference</td>
-          <td style="padding:3px 0;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;color:${EMAIL_PALETTE.ink};">${escapeHtml(
-            input.reference,
-          )}</td>
-        </tr>
-        <tr>
-          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Date</td>
-          <td style="padding:3px 0;font-size:13px;color:${EMAIL_PALETTE.ink};">${escapeHtml(
-            input.dateIssued,
-          )}</td>
-        </tr>
-      </table>
-      ${shipToBlock}
+      <div style="background:#F6F4FB;border:1px solid #ECE9F8;border-radius:12px;padding:16px 18px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Order reference</td>
+            <td align="right" style="padding:3px 0;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;color:${EMAIL_PALETTE.ink};">${escapeHtml(
+              input.reference,
+            )}</td>
+          </tr>
+          <tr>
+            <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Date</td>
+            <td align="right" style="padding:3px 0;font-size:13px;color:${EMAIL_PALETTE.ink};">${escapeHtml(
+              input.dateIssued,
+            )}</td>
+          </tr>
+          ${
+            input.estimatedDelivery
+              ? `<tr>
+            <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Estimated delivery</td>
+            <td align="right" style="padding:3px 0;font-size:13px;font-weight:600;color:${EMAIL_PALETTE.ink};">${escapeHtml(
+              input.estimatedDelivery,
+            )}</td>
+          </tr>`
+              : ""
+          }
+        </table>
+        ${shipToBlock}
+      </div>
     </td></tr>
 
     <!-- Purple Order Summary panel -->
@@ -416,7 +427,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
       <div style="background:${BRAND_PURPLE};border-radius:12px 12px 0 0;padding:22px 22px 20px;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:6px;">
           <tr>
-            <td style="font-size:18px;font-weight:700;color:#ffffff;">Order Summary</td>
+            <td style="font-size:20px;font-weight:700;color:#ffffff;">Order Summary</td>
             <td align="right" style="font-size:12px;color:#d6d4f3;">${input.lines.reduce(
               (n, l) => n + l.quantity,
               0,
@@ -446,22 +457,32 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
             eur(input.total * 0.01, currency),
           )}&quot;</em>
           <div style="margin-top:8px;">
-            <img src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/695deb4b274d6e234b5a664f_Logo.svg" alt="1% For The Planet" height="34" style="height:34px;width:auto;border:0;" />
+            <!-- Hosted PNG (not the Webflow SVG) — Gmail/Outlook don't render SVG. -->
+            <img src="https://psjhorqfducctgsfhmbg.supabase.co/storage/v1/object/public/design-uploads/email-assets/onepct-for-the-planet.png" alt="1% For The Planet" width="120" style="width:120px;height:auto;border:0;" />
           </div>
         </div>
       </div>
-      <!-- Receipt zig-zag bottom edge (degrades to a flat strip in Outlook) -->
-      <div aria-hidden="true" style="height:12px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(135deg,#ffffff 25%,transparent 25%),linear-gradient(225deg,#ffffff 25%,transparent 25%);background-size:14px 14px;background-position:top;background-repeat:repeat-x;">&nbsp;</div>
+      <!-- Receipt torn-ticket bottom edge — fine zig-zag of purple points on the
+           page-white, mirroring the /checkout panel's clip-path (degrades to a
+           flat purple strip in Outlook). -->
+      <div aria-hidden="true" style="height:9px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(45deg,#ffffff 50%,transparent 50%),linear-gradient(315deg,#ffffff 50%,transparent 50%);background-size:9px 9px;background-position:bottom;background-repeat:repeat-x;">&nbsp;</div>
     </td></tr>
 
-    <tr><td style="padding:16px 28px 26px;">
-      <p style="margin:0;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.55;">
-        Questions about your order? Just reply to this email and our team will help.
+    <tr><td style="padding:24px 28px 4px;text-align:center;">
+      <div style="font-size:15px;font-weight:700;color:${EMAIL_PALETTE.ink};margin-bottom:4px;">Need a hand?</div>
+      <p style="margin:0 auto;max-width:420px;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.6;">
+        Just reply to this email and our team will help with anything about your order.
       </p>
     </td></tr>
 
-    <tr><td style="padding:16px 28px;border-top:1px solid ${EMAIL_PALETTE.rule};font-size:11px;color:${EMAIL_PALETTE.muted};">
-      Better Flags · Ronde Tocht 11, 1507CC Zaandam · contact@betterflags.eu
+    <tr><td style="padding:20px 28px 26px;">
+      <div style="border-top:1px solid ${EMAIL_PALETTE.rule};padding-top:18px;text-align:center;">
+        <div style="font-weight:800;font-size:13px;letter-spacing:.5px;color:${EMAIL_PALETTE.ink};">BETTER FLAGS</div>
+        <div style="color:${EMAIL_PALETTE.muted};font-size:11px;margin-top:5px;line-height:1.7;">
+          Flags that leave no trace &middot; Ronde Tocht 11, 1507CC Zaandam<br />
+          <a href="mailto:contact@betterflags.eu" style="color:${BRAND_PURPLE};text-decoration:none;font-weight:600;">contact@betterflags.eu</a>
+        </div>
+      </div>
     </td></tr>
   </table>
 </body>

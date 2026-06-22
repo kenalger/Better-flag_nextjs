@@ -40,6 +40,94 @@ function featureIcon(label: string): string {
   return DEFAULT_FEATURE_ICON;
 }
 
+// Brand "Two Materials" feature grid. Currently shown on the Beach Flags
+// page only (gated by slug below) to match the scoped copy edit in
+// handoff.md §17. Images live in /public/images.
+const MATERIALS = [
+  {
+    image: "/images/material-ciclo.png",
+    title: "CiCLO® — The only planet-friendly polyester flag on earth",
+    description: "Wave goodbye to microplastics.",
+  },
+  {
+    image: "/images/material-hemptex.png",
+    title: "Hemptex® — The world's first flag made of hemp textile",
+    description:
+      "Crafted with hemp, made for change. 100% nature, 0% plastic.",
+  },
+];
+
+// Hemptex® vs CiCLO® comparison. Beach Flags page only — replaces the
+// DB-driven Product Features list in the UI (the DB row is untouched).
+const COMPARISON = [
+  {
+    label: "Material",
+    hemptex: "55% hemp / 45% cotton — 100% natural fibres",
+    ciclo: "Polyester enhanced with CiCLO® technology",
+  },
+  {
+    label: "Plastic content",
+    hemptex: "0% — no oil-based fibres at all",
+    ciclo:
+      "Polyester-based, but biodegrades — no microplastics left behind",
+  },
+  {
+    label: "Hand-feel",
+    hemptex: "Heavier, natural, matte texture, premium",
+    ciclo: "Lightweight, smooth — same as standard polyester",
+  },
+  { label: "Weight", hemptex: "140 gsm", ciclo: "110 gsm" },
+  {
+    label: "Print technique",
+    hemptex: "Water-based pigment inks (digital)",
+    ciclo: "Sublimation print (digital)",
+  },
+  {
+    label: "UV resistance",
+    hemptex:
+      "50–100x more UV resistant than standard polyester (Blue Wool Scale rating 7–8)",
+    ciclo: "Standard polyester-level UV resistance",
+  },
+  {
+    label: "Colour lifespan",
+    hemptex: "Up to 80–100+ years indoor colourfastness",
+    ciclo: "Comparable to standard polyester",
+  },
+  {
+    label: "End of life",
+    hemptex: "Fully biodegradable in nature",
+    ciclo:
+      "Biodegrades up to 97% in active microbial environments (~3 years)",
+  },
+  {
+    label: "Social impact",
+    hemptex:
+      "Direct income for female farming communities in the Himalayas, India",
+    ciclo:
+      "Sourced from certified CiCLO® partner (Georg+Otto Friedrich, Germany)",
+  },
+  {
+    label: "Origin",
+    hemptex: "Hemp grown in Uttarakhand, India — printed in Eindhoven, NL",
+    ciclo: "Germany",
+  },
+  {
+    label: "Certifications",
+    hemptex: "Lab-tested pigment ink durability (ISO 105-B02)",
+    ciclo: "OEKO-TEX® ECO PASSPORT, CSRD-proof, fire retardant",
+  },
+  {
+    label: "Best for",
+    hemptex: "Premium storytelling, maximum sustainability statement",
+    ciclo: "High-volume, cost-conscious sustainable swap",
+  },
+  {
+    label: "Price positioning",
+    hemptex: "Premium",
+    ciclo: "Accessible",
+  },
+];
+
 export const revalidate = 300;
 
 const ICONS = {
@@ -76,6 +164,34 @@ const ICONS = {
   faqMinus:
     "https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69076aaa65c1a1b4f9bb25df_ic_baseline-minus.svg",
 };
+
+// Base Configuration (Beach Flags) — the hardware foundation, single-select.
+// Prices are the NL hardware-add-on surcharges from the PDF
+// (pricing-modules.ts#HARDWARE_ADDONS). `price` is the surcharge in euros that
+// the QuoteWidget folds into the flag subtotal (currently a one-time add, like
+// the existing config step). The `name` must match the Intervlag finishing map
+// (intervlag-skus.ts#CONFIG_FINISHING) so the production SKU gets the right
+// FRAME / FRAME+BAG tokens.
+const BASE_CONFIG_OPTIONS: {
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+}[] = [
+  { id: "flag-only", name: "Flag Only", price: 0, description: "Just the flag — no hardware." },
+  {
+    id: "frame",
+    name: "Include Frame",
+    price: 24.95,
+    description: "Flag plus the support frame.",
+  },
+  {
+    id: "frame-bag",
+    name: "Complete Set (Frame + Bag)",
+    price: 38.95,
+    description: "Flag, frame and a carry bag.",
+  },
+];
 
 const FAQS = [
   {
@@ -614,18 +730,24 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
-                        {flag.configurations.length > 0 && (
+                        {flag.slug === "beach-flags" ? (
+                          // Beach Flags: fixed hardware-foundation options
+                          // (single-select radios). Overrides the DB
+                          // configurations so the labels + surcharges match the
+                          // PDF spec; see BASE_CONFIG_OPTIONS.
                           <div
                             className="config-container"
                             data-step="configuration"
-                            data-step-title="Configuration"
+                            data-step-title="Base Configuration"
                           >
                             <div className="config-title">
-                              <div className="text-block-5">Configuration</div>
+                              <div className="text-block-5">
+                                Base Configuration
+                              </div>
                             </div>
                             <div className="config-types">
                               <div role="list" className="collection-list-6">
-                                {flag.configurations.map((c) => (
+                                {BASE_CONFIG_OPTIONS.map((c) => (
                                   <div
                                     key={c.id}
                                     role="listitem"
@@ -633,32 +755,79 @@ export default async function CustomFlagDetail({
                                     data-fc-option=""
                                     data-fc-type="configuration"
                                     data-fc-id={c.id}
-                                    data-fc-name={c.title ?? c.name}
-                                    data-fc-price={c.price ?? ""}
+                                    data-fc-name={c.name}
+                                    data-fc-price={String(c.price)}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
-                                      src={c.imageUrl ?? ICONS.configDefault}
+                                      src={ICONS.configDefault}
                                       loading="lazy"
-                                      alt={c.title ?? c.name}
+                                      alt={c.name}
                                       className="image"
                                     />
                                     <div className="configurationtitle">
-                                      {c.title ?? c.name}
+                                      {c.name}
                                     </div>
-                                    {c.description && (
-                                      <div className="configurationimage">
-                                        {c.description}
-                                      </div>
-                                    )}
+                                    <div className="configurationimage">
+                                      {c.description}
+                                    </div>
                                     <div className="configurationprice">
-                                      {c.price ?? "—"}
+                                      {c.price > 0
+                                        ? `+€${c.price.toFixed(2)}`
+                                        : "Included"}
                                     </div>
                                   </div>
                                 ))}
                               </div>
                             </div>
                           </div>
+                        ) : (
+                          flag.configurations.length > 0 && (
+                            <div
+                              className="config-container"
+                              data-step="configuration"
+                              data-step-title="Configuration"
+                            >
+                              <div className="config-title">
+                                <div className="text-block-5">Configuration</div>
+                              </div>
+                              <div className="config-types">
+                                <div role="list" className="collection-list-6">
+                                  {flag.configurations.map((c) => (
+                                    <div
+                                      key={c.id}
+                                      role="listitem"
+                                      className="config-options"
+                                      data-fc-option=""
+                                      data-fc-type="configuration"
+                                      data-fc-id={c.id}
+                                      data-fc-name={c.title ?? c.name}
+                                      data-fc-price={c.price ?? ""}
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={c.imageUrl ?? ICONS.configDefault}
+                                        loading="lazy"
+                                        alt={c.title ?? c.name}
+                                        className="image"
+                                      />
+                                      <div className="configurationtitle">
+                                        {c.title ?? c.name}
+                                      </div>
+                                      {c.description && (
+                                        <div className="configurationimage">
+                                          {c.description}
+                                        </div>
+                                      )}
+                                      <div className="configurationprice">
+                                        {c.price ?? "—"}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          )
                         )}
 
                         {(() => {
@@ -689,25 +858,32 @@ export default async function CustomFlagDetail({
                           const pdfKeys = MODULE_4_ACCESSORIES.map((a) => ({
                             key: norm(a.name),
                             price: a.price,
+                            sku: a.sku,
                           })).sort((a, b) => b.key.length - a.key.length);
-                          const matchPdfPrice = (
+                          const matchPdf = (
                             dbName: string,
-                          ): number | undefined => {
+                          ): { price: number; sku: string } | undefined => {
                             const k = norm(dbName);
                             const exact = pdfKeys.find((p) => p.key === k);
-                            if (exact) return exact.price;
-                            const sub = pdfKeys.find((p) => k.includes(p.key));
-                            return sub?.price;
+                            if (exact) return exact;
+                            return pdfKeys.find((p) => k.includes(p.key));
                           };
                           const dbAccessories: CustomFlagAccessory[] =
                             flag.accessories.map((a) => {
-                              const pdfPrice = matchPdfPrice(a.name);
-                              if (pdfPrice === undefined) return a;
+                              const pdf = matchPdf(a.name);
+                              if (pdf === undefined) return a;
+                              // Stamp the PDF Module 4 price AND SKU onto the
+                              // matched DB card so the SKU chip renders even
+                              // while accessories.sku_code is unpopulated in
+                              // Webflow/Supabase. A real DB sku_code, once
+                              // populated, still wins over the derived one.
                               return {
                                 ...a,
-                                price: `€${pdfPrice.toFixed(2)}`,
+                                price: `€${pdf.price.toFixed(2)}`,
                                 discount: null,
                                 discountedPrice: null,
+                                skuCode: a.skuCode ?? pdf.sku,
+                                details: a.details ?? pdf.sku,
                               };
                             });
                           // A PDF SKU is "covered" if any DB entry matches
@@ -822,30 +998,78 @@ export default async function CustomFlagDetail({
                   {featureBody && (
                     <div className="text-block-24">{featureBody}</div>
                   )}
-                  {features.length > 0 && (
-                    <>
-                      <div className="text-block-25">Product Features:</div>
-                      <div className="product_feature">
-                        {features.map((f, i) => (
-                          <div key={i} className="product_feature-list">
+                  {flag.slug === "beach-flags" && (
+                    <div className="materials_block">
+                      <div className="overline is-black">The Two Materials</div>
+                      <div className="materials_grid">
+                        {MATERIALS.map((m) => (
+                          <div key={m.title} className="material_card">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={featureIcon(f.label)}
+                              src={m.image}
                               loading="lazy"
-                              alt=""
+                              alt={m.title}
+                              className="material_img"
                             />
-                            <div className="text-block-29">
-                              {f.label && (
-                                <strong className="bold-text-6">
-                                  {f.label}:
-                                </strong>
-                              )}{" "}
-                              {f.body}
-                            </div>
+                            <h3 className="material_title">{m.title}</h3>
+                            <p className="material_desc text-size-regular">
+                              {m.description}
+                            </p>
                           </div>
                         ))}
                       </div>
-                    </>
+                    </div>
+                  )}
+                  {flag.slug === "beach-flags" ? (
+                    <div className="comparison_block">
+                      <div className="text-block-25">Comparison Table</div>
+                      <div className="comparison_table-wrap">
+                        <table className="comparison_table">
+                          <thead>
+                            <tr>
+                              <th />
+                              <th scope="col">Hemptex®</th>
+                              <th scope="col">CiCLO®</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {COMPARISON.map((row) => (
+                              <tr key={row.label}>
+                                <th scope="row">{row.label}</th>
+                                <td>{row.hemptex}</td>
+                                <td>{row.ciclo}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    features.length > 0 && (
+                      <>
+                        <div className="text-block-25">Product Features:</div>
+                        <div className="product_feature">
+                          {features.map((f, i) => (
+                            <div key={i} className="product_feature-list">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={featureIcon(f.label)}
+                                loading="lazy"
+                                alt=""
+                              />
+                              <div className="text-block-29">
+                                {f.label && (
+                                  <strong className="bold-text-6">
+                                    {f.label}:
+                                  </strong>
+                                )}{" "}
+                                {f.body}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )
                   )}
                 </div>
                 <Configurator>

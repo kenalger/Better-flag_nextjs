@@ -415,7 +415,22 @@ export async function POST(request: Request) {
         isCustomItem,
       ) as unknown as StoredCustomItem[];
       try {
-        emailResult = await sendJobOrderEmail(reference, customs);
+        // Ship-To comes from the /checkout form, not a hardcoded address.
+        const countryName =
+          ALLOWED_COUNTRIES.find((c) => c.code === countryCode)?.name ??
+          countryCode;
+        const addressLine = [
+          addr.street,
+          [addr.city, addr.state, addr.zip].filter(Boolean).join(", "),
+          countryName,
+        ]
+          .filter((l) => l && l.trim())
+          .join(", ");
+        emailResult = await sendJobOrderEmail(reference, customs, {
+          name: addr.fullName ?? null,
+          address: addressLine,
+          email: customerEmail ?? null,
+        });
       } catch (err) {
         console.error(
           `[checkout:dev] Job Order email failed for ${reference}:`,

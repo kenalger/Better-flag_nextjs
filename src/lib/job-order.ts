@@ -20,7 +20,10 @@ import { toShape, toSize } from "./pricing-modules";
 const PRODUCTION_EMAIL =
   process.env.PRODUCTION_EMAIL || "okapokafernado@gmail.com";
 
-// Default Ship-To block on Job Orders. Mirrors the reference PDF.
+// Fallback Ship-To block — used ONLY when a Job Order is built without the
+// customer's checkout details (e.g. a legacy caller). Real orders pass the
+// shopper's shipping + contact info from checkout via `JobOrderCustomer`, so
+// the production team ships to the actual destination, not this placeholder.
 const SHIP_TO = {
   name: "Production Partner",
   company: "Better Flags",
@@ -28,6 +31,41 @@ const SHIP_TO = {
   phone: "+31 85 2033 509",
   email: "niek@betterflags.eu",
 };
+
+/**
+ * The shopper's shipping + contact info, sourced from the `/checkout` form
+ * (dev fallback) or the Stripe session (`collected_information.shipping_details`
+ * + `customer_details`, prod webhook). All fields optional — older/partial
+ * data still produces a Job Order. `address` is a single comma-joined line; the
+ * PDF wraps it to the column width.
+ */
+export type JobOrderCustomer = {
+  name?: string | null;
+  company?: string | null;
+  address?: string | null;
+  phone?: string | null;
+  email?: string | null;
+};
+
+/**
+ * Build the Job Order Ship-To block from the customer's checkout info. Falls
+ * back to the production-partner placeholder only when neither a name nor an
+ * address is known, so we never email production an empty destination.
+ */
+function buildShipTo(
+  customer?: JobOrderCustomer | null,
+): JobOrderInput["shipTo"] {
+  const name = customer?.name?.trim();
+  const address = customer?.address?.trim();
+  if (!name && !address) return SHIP_TO;
+  return {
+    name: name || "—",
+    company: customer?.company?.trim() || "",
+    address: address || "",
+    phone: customer?.phone?.trim() || "",
+    email: customer?.email?.trim() || "",
+  };
+}
 
 export type StoredCustomItem = {
   kind: "custom";
@@ -165,6 +203,7 @@ function finishingDescription(item: StoredCustomItem): string {
 export async function sendJobOrderEmail(
   reference: string,
   customItems: StoredCustomItem[],
+  customer?: JobOrderCustomer | null,
 ) {
   // Job Orders are for CUSTOM FLAGS ONLY — ready-to-buy accessories/products
   // are fulfilled from stock and never go to production. Defensively re-filter
@@ -201,7 +240,7 @@ export async function sendJobOrderEmail(
     targetDelivery: targetDeliveryFromRoute(route, now),
     productionRoute: route,
     shippingTerms: "DDU (Duty Unpaid)",
-    shipTo: SHIP_TO,
+    shipTo: buildShipTo(customer),
     lines,
     notes: [
       route.includes("HEMPTEX")

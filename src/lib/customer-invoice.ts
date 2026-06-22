@@ -1,14 +1,17 @@
-import { sendEmail } from "./email";
+import { sendEmail, type EmailAttachment } from "./email";
 import {
   renderCustomerInvoice,
   type CustomerInvoiceInput,
   type InvoiceLine,
 } from "./email-templates";
+import { renderCustomerInvoicePdf } from "./customer-invoice-pdf";
 import { buildCatalogSku } from "./catalog-sku";
 import {
   toShape,
   toSize,
   BEACH_FLAG_WEIGHTS_GRAMS,
+  resolveModule,
+  MODULE_LEAD_DAYS,
 } from "./pricing-modules";
 import { formatWeight } from "./format-weight";
 import { zoneLabel, type ShippingZone } from "./shipping-zones";
@@ -23,6 +26,14 @@ import { zoneLabel, type ShippingZone } from "./shipping-zones";
  * Best-effort: a send failure logs but never blocks the order being marked
  * paid. See email-templates.ts#renderCustomerInvoice.
  */
+
+// Public URL for the white Better Flags header logo. Hosted in Supabase public
+// storage (bucket `design-uploads`, path `email-assets/bf-logo-white.png`) so
+// the email references a stable, publicly-reachable PNG — the only reliable way
+// to show an image in Gmail/Outlook/Apple Mail. To replace: re-upload the PNG
+// to that path (upsert) and the URL stays the same.
+const EMAIL_LOGO_URL =
+  "https://psjhorqfducctgsfhmbg.supabase.co/storage/v1/object/public/design-uploads/email-assets/bf-logo-white.png";
 
 // Snapshot item shape as stored in `stripe_orders.items` (and built inline in
 // the checkout dev fallback). Read defensively — older cart shapes may omit
@@ -128,6 +139,36 @@ function buildInvoiceLines(items: InvoiceSnapshotItem[]): InvoiceLine[] {
   return lines;
 }
 
+/**
+ * Estimated delivery date for the order, derived from the production module of
+ * its custom lines (material + delivery routing → lead time). An order ships
+ * when its SLOWEST line is ready, so we take the longest lead across custom
+ * lines. Pure-RTB orders (no custom lines) return null — no production ETA.
+ * Unresolvable module → defaults to 21 days (3 weeks), the conservative case.
+ */
+function estimateDeliveryDate(
+  items: InvoiceSnapshotItem[],
+  now: Date,
+): string | null {
+  let maxDays = -1;
+  for (const item of items) {
+    if (item.kind !== "custom") continue;
+    const moduleKey = resolveModule(
+      item.selections?.material?.id ?? null,
+      item.selections?.delivery?.id ?? null,
+    );
+    const days = moduleKey ? MODULE_LEAD_DAYS[moduleKey] : 21;
+    if (days > maxDays) maxDays = days;
+  }
+  if (maxDays < 0) return null;
+  const dt = new Date(now.getTime() + maxDays * 24 * 60 * 60 * 1000);
+  return dt.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export async function sendCustomerInvoiceEmail(args: {
   reference: string;
   customerEmail: string | null | undefined;
@@ -164,17 +205,28 @@ export async function sendCustomerInvoiceEmail(args: {
       ? "Carrier rate — billed after order"
       : eurLocal(args.shippingCents / 100, args.currency);
 
-  const dateIssued = new Date().toLocaleDateString("en-GB", {
+  const now = new Date();
+  const dateIssued = now.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
     year: "numeric",
   });
+  // Estimated delivery from the production module (material + routing). Null on
+  // pure-RTB orders. See estimateDeliveryDate().
+  const estimatedDelivery = estimateDeliveryDate(args.items, now);
 
-  const logoUrl = `${args.siteUrl.replace(/\/$/, "")}/images/bf_flags.jpeg`;
+  // The header logo is served from a STABLE PUBLIC URL (Supabase public
+  // storage) rather than `${siteUrl}/images/...` — the only image-embedding
+  // method that reliably renders across Gmail/Outlook/Apple Mail (base64 data
+  // URIs are stripped by Gmail; CID inline is unreliable in webmail). Decoupled
+  // from NEXT_PUBLIC_SITE_URL so it works in local dev sends too. Re-upload via
+  // sharp + supabase storage if the logo changes (path below).
+  const logoUrl = EMAIL_LOGO_URL;
 
   const input: CustomerInvoiceInput = {
     reference: args.reference,
     dateIssued,
+    estimatedDelivery,
     customerName: args.customerName ?? null,
     shipTo: args.shipTo ?? null,
     currency: args.currency,
@@ -188,11 +240,32 @@ export async function sendCustomerInvoiceEmail(args: {
   };
 
   const { subject, html } = renderCustomerInvoice(input);
+
+  // Attach a PDF rendering of the same purple Order Summary card. Best-effort:
+  // a generation failure logs but never blocks the (HTML) invoice send.
+  let attachments: EmailAttachment[] | undefined;
+  try {
+    const pdfBytes = await renderCustomerInvoicePdf(input);
+    attachments = [
+      {
+        filename: `Invoice-${args.reference}.pdf`,
+        content: Buffer.from(pdfBytes).toString("base64"),
+        type: "application/pdf",
+      },
+    ];
+  } catch (err) {
+    console.error(
+      `[invoice] PDF generation failed for ${args.reference} — sending without attachment:`,
+      err,
+    );
+  }
+
   const res = await sendEmail({
     to: args.customerEmail,
     subject,
     html,
     replyTo: "contact@betterflags.eu",
+    attachments,
   });
   if (!res.ok) {
     console.error(`[invoice] email failed for ${args.reference}:`, res.error);

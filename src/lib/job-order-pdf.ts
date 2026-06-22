@@ -6,6 +6,11 @@ import {
   type PDFPage,
 } from "pdf-lib";
 import type { JobOrderInput } from "./email-templates";
+import {
+  JOB_ORDER_LOGO_PNG_BASE64,
+  JOB_ORDER_LOGO_W,
+  JOB_ORDER_LOGO_H,
+} from "./job-order-logo";
 
 /**
  * Render a Job Order as a real PDF (A4) using pdf-lib — pure JS, no headless
@@ -254,13 +259,18 @@ export async function renderJobOrderPdf(
     font: bold,
     color: INK,
   });
-  const brand = "BETTER FLAGS";
-  ctx.page.drawText(brand, {
-    x: MARGIN + CONTENT_W - bold.widthOfTextAtSize(brand, 11),
-    y: ctx.y - 16,
-    size: 11,
-    font: bold,
-    color: MUTED,
+  // Brand logo, right-aligned in the masthead. The PNG is navy art on a
+  // transparent background (recolored from the white source — see
+  // job-order-logo.ts), so it reads on the white page with no backing.
+  const logo = await doc.embedPng(JOB_ORDER_LOGO_PNG_BASE64);
+  const logoH = 34;
+  const logoW = (JOB_ORDER_LOGO_W / JOB_ORDER_LOGO_H) * logoH;
+  const logoX = MARGIN + CONTENT_W - logoW;
+  ctx.page.drawImage(logo, {
+    x: logoX,
+    y: ctx.y - logoH,
+    width: logoW,
+    height: logoH,
   });
   ctx.y -= 32;
   drawText(ctx, 'Better Flags · "Flags that leave no trace"', {
@@ -297,13 +307,18 @@ export async function renderJobOrderPdf(
     ["Production Route", input.productionRoute],
     ["Shipping Terms", input.shippingTerms],
   ];
-  const rightRows: [string, string][] = [
-    ["Ship To", input.shipTo.name],
-    ["Company", input.shipTo.company],
-    ["Address", input.shipTo.address],
-    ["Contact No.", input.shipTo.phone],
-    ["Email", input.shipTo.email],
-  ];
+  // Only render rows we actually have — checkout doesn't collect a company,
+  // and phone is absent on Stripe-less dev orders, so blank rows are dropped
+  // instead of printing a row of "—".
+  const rightRows: [string, string][] = (
+    [
+      ["Ship To", input.shipTo.name],
+      ["Company", input.shipTo.company],
+      ["Address", input.shipTo.address],
+      ["Contact No.", input.shipTo.phone],
+      ["Email", input.shipTo.email],
+    ] as [string, string][]
+  ).filter(([, v]) => v && v.trim());
 
   const sectionHeight = (rows: [string, string][]): number => {
     let h = 26; // title + rule
@@ -336,7 +351,7 @@ export async function renderJobOrderPdf(
     let y = top - 26;
     for (const [k, v] of rows) {
       const lines = wrapLines(font, v || "—", 9, colW - labelW);
-      ctx.page.drawText(k, { x, y: y - 9, size: 8.5, font, color: MUTED });
+      ctx.page.drawText(k, { x, y: y - 9, size: 8.5, font: bold, color: MUTED });
       lines.forEach((ln, i) =>
         ctx.page.drawText(ln, {
           x: x + labelW,

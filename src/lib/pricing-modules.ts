@@ -160,6 +160,26 @@ export function resolveModule(
   return null;
 }
 
+/**
+ * Production lead time per module, in CALENDAR days — used to estimate the
+ * customer's delivery date on the invoice. interflagNl ("5 working days") ≈ 7
+ * calendar days; china + hemptexNl are both 3 weeks = 21 days. Mirrors the Job
+ * Order's `targetDeliveryFromRoute` so the customer ETA and the production
+ * target stay consistent.
+ */
+export const MODULE_LEAD_DAYS: Record<ModuleKey, number> = {
+  china: 21,
+  interflagNl: 7,
+  hemptexNl: 21,
+};
+
+/** Human lead-time label per module (invoice copy). */
+export const MODULE_LEAD_LABEL: Record<ModuleKey, string> = {
+  china: "3 weeks",
+  interflagNl: "5 working days",
+  hemptexNl: "3 weeks",
+};
+
 /** Coerce a model name (e.g. "Feather", "Square Beach Flag") to a shape key. */
 export function toShape(modelName: string | null | undefined): Shape | null {
   if (!modelName) return null;
