@@ -85,7 +85,9 @@ export default async function QuotePage({
   const isQuoted = order.status === "quoted";
   const isPaid = order.status === "paid";
 
-  const customerLines = items.filter((i) => i.kind !== "shipping_quote");
+  const customerLines = items.filter(
+    (i) => i.kind !== "shipping_quote" && i.kind !== "ship_to",
+  );
   const shippingLine = items.find((i) => i.kind === "shipping_quote");
 
   let subtotalCents = 0;

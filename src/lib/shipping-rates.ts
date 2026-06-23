@@ -31,15 +31,19 @@ export const SHIPPING_RATE_BRACKETS: WeightBracket[] = [
 
 export type ShippingQuote =
   | { kind: "fixed";   eur: number; bracket: WeightBracket; zone: ShippingZone }
-  | { kind: "carrier"; bracket: WeightBracket;              zone: ShippingZone }
+  | { kind: "carrier"; bracket: WeightBracket | null;       zone: ShippingZone }
   | { kind: "manual";  bracket: WeightBracket | null;       zone: ShippingZone };
 
 /**
  * Pick the matrix row for `weightGrams` (smallest bracket whose `upToGrams`
  * is ≥ the weight) and resolve to the zone-specific rate.
  *
- * Weights over 10 kg fall through to a `manual` quote — the matrix doesn't
- * cover them.
+ * Weights over 10 kg fall through past the matrix. The Cart Interceptor rule
+ * (PDF) is **Zone 3 + over 2 kg ONLY** — so an over-matrix weight forces a
+ * `manual` quote ONLY for Zone 3. Zones 1 & 2 stay "standard operation" with
+ * instant payment active, billed as a `carrier` rate after the order. This is
+ * what makes `kind === "manual"` equivalent to the interceptor trigger
+ * everywhere (checkout gate + request-quote server). See skills/cartInterceptor.md.
  */
 export function quoteShipping(
   weightGrams: number,
@@ -53,7 +57,11 @@ export function quoteShipping(
       return { kind: "fixed", eur: v, bracket: b, zone };
     }
   }
-  return { kind: "manual", bracket: null, zone };
+  // Over the matrix (>10 kg): Zone 3 → manual quote (interceptor); Zones 1 & 2
+  // → carrier rate (instant payment stays active, per the PDF).
+  return zone === 3
+    ? { kind: "manual", bracket: null, zone }
+    : { kind: "carrier", bracket: null, zone };
 }
 
 /** Format the quote for the Order Summary line. Returns the value-side

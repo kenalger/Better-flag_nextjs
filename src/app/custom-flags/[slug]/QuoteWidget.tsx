@@ -21,6 +21,12 @@ import {
   toShape,
   toSize,
 } from "@/lib/pricing-modules";
+import {
+  MAST_SKUS,
+  MAST_WEIGHTS_GRAMS,
+  resolveMastRoute,
+  toMastSize,
+} from "@/lib/mast-pricing";
 import { buildCatalogSku } from "@/lib/catalog-sku";
 
 /**
@@ -219,6 +225,12 @@ export default function QuoteWidget({
       if (type === "model") setModel(option);
       else if (type === "material") {
         setMaterial(option);
+        // Mast Flags: material does NOT auto-pick a route. Each material offers
+        // two real delivery routes the user must choose (see mast-pricing.ts).
+        // Clear any stale route so pricing stays "—" until one is picked.
+        if (flagSlug === "mast-flags") {
+          setDelivery({ type: "delivery", id: "", name: "", price: 0 });
+        }
         // Material drives the Delivery Routing step:
         //  - Hemptex® → always 3 weeks NL Hemptex production, no surcharge.
         //    Reuses the existing "standard" delivery id so downstream
@@ -226,7 +238,7 @@ export default function QuoteWidget({
         //  - CiCLO® → user picks between Interflag NL (5 days, +€15) and
         //    Chinese (3 weeks, free). Reset to the cost-effective default
         //    so a stale Hemptex override doesn't carry over.
-        if (id === "hemptex") {
+        else if (id === "hemptex") {
           setDelivery({
             type: "delivery",
             id: "standard",
@@ -435,14 +447,33 @@ export default function QuoteWidget({
       // Non-beach custom flags (shape/size unrecognised) leave both null —
       // cart line still works, just without a SKU chip or weight annotation.
       // See skills/skuSetup.md and skills/unit_measurement.md.
-      const shape = toShape(model?.name);
-      const sizeKey = toSize(size?.name);
-      const catalogSku =
-        shape && sizeKey
-          ? buildCatalogSku({ family: "beach", shape, size: sizeKey })
-          : null;
-      const weightGrams =
-        shape && sizeKey ? BEACH_FLAG_WEIGHTS_GRAMS[shape][sizeKey] : null;
+      let catalogSku: string | null;
+      let weightGrams: number | null;
+      if (flagSlug === "mast-flags") {
+        // Mast: SKU + weight come from the route (material+delivery) × size.
+        const mastSize = toMastSize(size?.name ?? null);
+        const mastRoute = resolveMastRoute(
+          material?.id ?? null,
+          delivery?.id ?? null,
+        );
+        catalogSku =
+          mastRoute && mastSize
+            ? MAST_SKUS[mastRoute]?.[mastSize] ?? null
+            : null;
+        weightGrams =
+          mastRoute && mastSize
+            ? MAST_WEIGHTS_GRAMS[mastRoute]?.[mastSize] ?? null
+            : null;
+      } else {
+        const shape = toShape(model?.name);
+        const sizeKey = toSize(size?.name);
+        catalogSku =
+          shape && sizeKey
+            ? buildCatalogSku({ family: "beach", shape, size: sizeKey })
+            : null;
+        weightGrams =
+          shape && sizeKey ? BEACH_FLAG_WEIGHTS_GRAMS[shape][sizeKey] : null;
+      }
 
       addCustomItem({
         flagSlug,

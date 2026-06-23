@@ -228,16 +228,7 @@ export type CartStateChange = { open: boolean };
 
 /**
  * Σ per-piece weight × quantity across all cart lines, in integer grams.
- *
- * Missing / null line weights contribute 0 — per locked Decision #4 in
- * skills/weightAndShipping.md ("treat missing as 0 g"). Server logs a
- * console.warn for visibility when this path is hit at checkout time.
+ * Moved to a server-safe module so it can be called from server routes too;
+ * re-exported here for existing client imports. See `cart-weight.ts`.
  */
-export function cartTotalGrams(items: CartItem[]): number {
-  let total = 0;
-  for (const item of items) {
-    const perUnit = item.weightGrams ?? 0;
-    total += perUnit * item.quantity;
-  }
-  return total;
-}
+export { cartTotalGrams } from "./cart-weight";

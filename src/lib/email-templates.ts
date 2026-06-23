@@ -51,7 +51,13 @@ export type QuoteRequestInput = {
 export type QuoteReadyInput = {
   reference: string;
   customerName: string;
-  quoteUrl: string;     // /quote/[ref] on our site
+  totalEur: number;
+};
+
+export type QuotationCopyInput = {
+  reference: string;
+  customerName: string;
+  customerEmail: string;
   totalEur: number;
 };
 
@@ -179,7 +185,45 @@ export function renderJobOrder(input: JobOrderInput): { subject: string; html: s
 }
 
 // ---------------------------------------------------------------------------
-// Quote Request — admin notice that a customer hit Cart Interceptor
+// Quotation Request — business/owner notice (with the Quotation PDF attached)
+// that a customer requested a quote. This is the email the business owner
+// receives at request time; the full quotation is the attached PDF.
+// ---------------------------------------------------------------------------
+
+export function renderQuotationRequest(input: {
+  reference: string;
+  customerName: string;
+  customerEmail: string;
+  country: string;
+  weightGrams: number;
+}): { subject: string; html: string } {
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:20px;">New quotation request</h2>
+    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.55;">
+      A customer requested a quote (Zone 3 + cart over 2&nbsp;kg). The full
+      quotation is attached as a PDF
+      (<strong>Quotation-${escapeHtml(input.reference)}.pdf</strong>).
+    </p>
+    <table role="presentation" cellspacing="0" cellpadding="0">
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;width:130px;">Reference</td>
+          <td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px;">${escapeHtml(input.reference)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Customer</td>
+          <td style="padding:4px 0;font-size:13px;">${escapeHtml(input.customerName)} · ${escapeHtml(input.customerEmail)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Destination</td>
+          <td style="padding:4px 0;font-size:13px;">${escapeHtml(input.country)} (Zone 3)</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Total weight</td>
+          <td style="padding:4px 0;font-size:13px;">${(input.weightGrams / 1000).toFixed(2)} kg</td></tr>
+    </table>
+  `;
+  return {
+    subject: `New quotation request — ${input.reference}`,
+    html: emailShell({ title: "New quotation request", bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quote Request — (legacy) admin notice that a customer hit Cart Interceptor.
+// Superseded by renderQuotationRequest (which attaches the PDF). Kept exported.
 // ---------------------------------------------------------------------------
 
 export function renderQuoteRequest(input: QuoteRequestInput): {
@@ -218,7 +262,10 @@ export function renderQuoteRequest(input: QuoteRequestInput): {
 }
 
 // ---------------------------------------------------------------------------
-// Quote Ready — customer notice that admin has priced the carrier rate
+// Quote Ready — customer confirmation that the quotation is prepared. The full
+// quotation breakdown lives in the attached Quotation-<ref>.pdf; this email is
+// a simple success notice (no on-site review / Pay Now link — payment is
+// arranged separately by the team).
 // ---------------------------------------------------------------------------
 
 export function renderQuoteReady(input: QuoteReadyInput): {
@@ -226,25 +273,103 @@ export function renderQuoteReady(input: QuoteReadyInput): {
   html: string;
 } {
   const body = `
-    <h2 style="margin:0 0 6px;font-size:20px;">Your shipping quote is ready</h2>
-    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.55;">
+    <h2 style="margin:0 0 6px;font-size:20px;">Your quotation is ready 🎉</h2>
+    <p style="margin:0 0 16px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.6;">
       ${escapeHtml(input.customerName ? `Hi ${input.customerName},` : "Hi,")}
-      we've priced the carrier rate for your international order. Review the full
-      quotation and pay securely on our site — the link below is unique to your order.
+      good news — your shipping quote request was successful. We've prepared your
+      full quotation, attached to this email as a PDF
+      (<strong>Quotation-${escapeHtml(input.reference)}.pdf</strong>).
     </p>
 
-    <a href="${escapeHtml(input.quoteUrl)}"
-       style="display:inline-block;padding:14px 22px;background:#FF5F2A;color:#fff;border-radius:10px;font-weight:700;font-size:15px;text-decoration:none;">
-      Review &amp; pay — €${input.totalEur.toFixed(2)}
-    </a>
+    <div style="background:#F6F4FB;border:1px solid #ECE9F8;border-radius:12px;padding:16px 18px;margin-bottom:18px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Reference</td>
+          <td align="right" style="padding:3px 0;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace;color:${EMAIL_PALETTE.ink};">${escapeHtml(input.reference)}</td>
+        </tr>
+        <tr>
+          <td style="padding:3px 18px 3px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Quotation total</td>
+          <td align="right" style="padding:3px 0;font-size:15px;font-weight:700;color:${EMAIL_PALETTE.ink};">€${input.totalEur.toFixed(2)}</td>
+        </tr>
+      </table>
+    </div>
 
-    <p style="margin:24px 0 0;color:${EMAIL_PALETTE.muted};font-size:12px;">
+    <p style="margin:0;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.6;">
+      Please review the attached PDF for the full breakdown. Our team will be in
+      touch shortly with the next steps for payment. Questions? Just reply to
+      this email.
+    </p>
+  `;
+  return {
+    subject: `Your Better Flags quotation is ready — ${input.reference}`,
+    html: emailShell({ title: "Quotation ready", bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quotation Received — customer notice that their quote request was submitted.
+// NO PDF, NO payment link — just a success confirmation listing the items they
+// ordered. The business handles the actual quotation (PDF) separately.
+// ---------------------------------------------------------------------------
+
+export function renderQuotationReceived(input: {
+  reference: string;
+  customerName: string;
+  itemsLines: string[];
+}): { subject: string; html: string } {
+  const items = input.itemsLines.length
+    ? `<ul style="margin:0 0 20px;padding-left:18px;font-size:14px;line-height:1.7;color:${EMAIL_PALETTE.ink};">
+         ${input.itemsLines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}
+       </ul>`
+    : "";
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:20px;">Your quotation request was sent ✅</h2>
+    <p style="margin:0 0 16px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.6;">
+      ${escapeHtml(input.customerName ? `Hi ${input.customerName},` : "Hi,")}
+      thanks — your quotation request was submitted successfully. Our team will
+      review it and get back to you shortly with your full quotation and shipping
+      details.
+    </p>
+    <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Items requested</div>
+    ${items}
+    <p style="margin:0;color:${EMAIL_PALETTE.muted};font-size:12px;">
       Reference: <strong style="font-family:ui-monospace,Menlo,monospace;">${escapeHtml(input.reference)}</strong>
     </p>
   `;
   return {
-    subject: `Your Better Flags quote is ready — ${input.reference}`,
-    html: emailShell({ title: "Quote ready", bodyHtml: body }),
+    subject: `We received your quotation request — ${input.reference}`,
+    html: emailShell({ title: "Quotation request received", bodyHtml: body }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Quotation Copy — business/owner copy of a priced quotation. Same PDF is
+// attached; this short notice goes to QUOTE_NOTIFICATION_EMAIL so the business
+// keeps the quotation on file (the business is the primary target).
+// ---------------------------------------------------------------------------
+
+export function renderQuotationCopy(input: QuotationCopyInput): {
+  subject: string;
+  html: string;
+} {
+  const body = `
+    <h2 style="margin:0 0 6px;font-size:20px;">Quotation generated</h2>
+    <p style="margin:0 0 20px;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.55;">
+      A quotation has been priced and sent to the customer. The full document is
+      attached as a PDF for your records.
+    </p>
+    <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:8px;">
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;width:120px;">Reference</td>
+          <td style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:13px;">${escapeHtml(input.reference)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Customer</td>
+          <td style="padding:4px 0;font-size:13px;">${escapeHtml(input.customerName)} · ${escapeHtml(input.customerEmail)}</td></tr>
+      <tr><td style="padding:4px 14px 4px 0;color:${EMAIL_PALETTE.muted};font-size:12px;">Total</td>
+          <td style="padding:4px 0;font-size:13px;font-weight:700;">€${input.totalEur.toFixed(2)}</td></tr>
+    </table>
+  `;
+  return {
+    subject: `Quotation generated — ${input.reference}`,
+    html: emailShell({ title: "Quotation generated", bodyHtml: body }),
   };
 }
 

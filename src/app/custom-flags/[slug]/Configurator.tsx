@@ -8,6 +8,11 @@ import {
   getTierPrice,
   type ModuleKey,
 } from "@/lib/pricing-modules";
+import {
+  resolveMastRoute,
+  toMastSize,
+  mastTierPrice,
+} from "@/lib/mast-pricing";
 import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 /**
@@ -22,14 +27,20 @@ import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
  */
 export default function Configurator({
   children,
+  slug,
 }: {
   children: React.ReactNode;
+  slug?: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+
+    // Mast Flags use a different pricing engine (size+route, no model) — see
+    // src/lib/mast-pricing.ts. Detect via the data-flag-slug attr set below.
+    const isMast = root.getAttribute("data-flag-slug") === "mast-flags";
 
     const cleanups: Array<() => void> = [];
 
@@ -110,13 +121,40 @@ export default function Configurator({
     // the delivery state in React — here we only toggle DOM visibility.
     const deliverySection =
       root.querySelector<HTMLElement>("#deliverySection");
-    if (deliverySection) deliverySection.classList.add("is-hidden");
+    if (deliverySection) {
+      if (isMast) {
+        // Mast shows the routing step for BOTH materials; keep the step
+        // visible but hide every route card until a material is chosen.
+        deliverySection.classList.remove("is-hidden");
+        deliverySection
+          .querySelectorAll<HTMLElement>(".bf-dopt")
+          .forEach((c) => {
+            c.style.display = "none";
+          });
+      } else {
+        deliverySection.classList.add("is-hidden");
+      }
+    }
     root
       .querySelectorAll<HTMLElement>(".material-option")
       .forEach((option) => {
         const handler = () => {
           if (!deliverySection) return;
           const id = option.getAttribute("data-fc-id");
+          if (isMast) {
+            // Never hide the routing step for mast — instead reveal only the
+            // routes for the chosen material and drop any stale selection from
+            // the other material's routes.
+            deliverySection.classList.remove("is-hidden");
+            deliverySection
+              .querySelectorAll<HTMLElement>(".bf-dopt")
+              .forEach((card) => {
+                const show = card.getAttribute("data-delivery") === id;
+                card.style.display = show ? "" : "none";
+                if (!show) card.classList.remove("selected");
+              });
+            return;
+          }
           if (id === "ciclo") {
             deliverySection.classList.remove("is-hidden");
           } else {
@@ -159,6 +197,65 @@ export default function Configurator({
     };
 
     const syncPrices = () => {
+      // ----- Mast Flags branch: size + route (no model), route-aware tiers ---
+      if (isMast) {
+        const materialId = readSelectedAttr(".material-option", "data-fc-id");
+        const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
+        const sizeId = readSelectedAttr(".spec-option", "data-fc-id");
+        const route = resolveMastRoute(materialId, deliveryId);
+        const sizeKey = toMastSize(sizeId);
+        const ready = !!(route && sizeKey);
+        const overseas = route === "hemptex-overseas";
+        // Overseas Hemptex uses bulk tiers (MOQ 100); the other routes use the
+        // standard ladder. Relabel the same 6 cards in place.
+        const stdQ = [1, 5, 10, 25, 50, 100];
+        const ovsQ = [100, 200, 500, 1000];
+        tierCards.forEach((card, i) => {
+          const labelEl = card.querySelector<HTMLElement>(".quantityprice");
+          const countEl = card.querySelector<HTMLElement>(".quantitycount");
+          let qty = 0;
+          if (overseas) {
+            if (i < ovsQ.length) {
+              qty = ovsQ[i];
+              card.style.display = "";
+            } else {
+              card.style.display = "none";
+              card.classList.remove("selected");
+            }
+          } else {
+            qty = stdQ[i] ?? 0;
+            card.style.display = "";
+          }
+          if (qty > 0) {
+            card.setAttribute("data-fc-quantity", String(qty));
+            card.setAttribute("data-fc-name", `${qty}x`);
+            if (countEl) countEl.textContent = `${qty}x`;
+          }
+          const price =
+            ready && qty > 0 && route && sizeKey
+              ? mastTierPrice(route, sizeKey, qty)
+              : null;
+          if (price !== null) {
+            card.setAttribute("data-fc-price", price.toFixed(2));
+            if (labelEl) labelEl.textContent = formatEuro(price);
+            card.classList.remove("is-disabled");
+          } else {
+            card.removeAttribute("data-fc-price");
+            if (labelEl) labelEl.textContent = "—";
+            card.classList.add("is-disabled");
+          }
+        });
+        const selectedTier = root!.querySelector<HTMLElement>(
+          ".spec-quantity-pricing-option.selected:not(#custom-quantity)",
+        );
+        if (selectedTier && selectedTier.style.display !== "none") {
+          selectedTier.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+        }
+        return;
+      }
+
       const materialId = readSelectedAttr(".material-option", "data-fc-id");
       const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
       // Model = the selected `.model-option` that is NOT also a material card.
@@ -642,7 +739,7 @@ export default function Configurator({
   }, []);
 
   return (
-    <div ref={rootRef} style={{ display: "contents" }}>
+    <div ref={rootRef} data-flag-slug={slug} style={{ display: "contents" }}>
       {children}
     </div>
   );

@@ -56,7 +56,7 @@ export default async function AwaitingQuotePage({
                     margin: "0 0 16px",
                   }}
                 >
-                  Quote request received
+                  Thank you! 🎉
                 </h1>
                 <p
                   style={{
@@ -66,10 +66,9 @@ export default async function AwaitingQuotePage({
                     margin: "0 0 24px",
                   }}
                 >
-                  Thanks — your international order over 2&nbsp;kg has been
-                  queued for a manual shipping quote. Our team will price the
-                  carrier rate and email you a quotation with a Pay Now link,
-                  usually within one business day.
+                  Your quotation request was received successfully. We&apos;ve
+                  emailed you a confirmation with the items you requested, and
+                  our team will follow up shortly with your full quotation.
                 </p>
 
                 {ref && (

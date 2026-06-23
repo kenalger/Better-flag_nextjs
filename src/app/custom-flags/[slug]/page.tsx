@@ -13,7 +13,28 @@ import QuoteWidget from "./QuoteWidget";
 import AccessoryCard from "./AccessoryCard";
 import DownloadTemplate from "./DownloadTemplate";
 import { MODULE_4_ACCESSORIES } from "@/lib/pricing-modules";
+import { MAST_ROUTE_META, MAST_SIZES, type MastRoute } from "@/lib/mast-pricing";
 import type { CustomFlagAccessory } from "@/lib/shop";
+
+// Mast Flags finishing options (fixed; see skills/mast-flags.md). Clips +
+// Grommets are only meaningful at 100x150 cm and above — surfaced as a note.
+const MAST_FINISHING: { id: string; name: string; note: string }[] = [
+  { id: "rope-loop", name: "Rope & Loop", note: "Available for all sizes" },
+  { id: "clips", name: "Clips", note: "100×150 cm and above" },
+  { id: "grommets", name: "Grommets", note: "100×150 cm and above" },
+];
+
+// Mast routes in display order (CiCLO NL/China, then Hemptex NL/overseas).
+const MAST_ROUTE_ORDER: MastRoute[] = [
+  "ciclo-nl",
+  "ciclo-china",
+  "hemptex-nl",
+  "hemptex-overseas",
+];
+
+// Standard mast quantity tiers (the overseas route relabels to 100/200/500/1000
+// client-side in Configurator.tsx).
+const MAST_QTY_TIERS = [1, 5, 10, 25, 50, 100];
 
 const FEATURE_ICONS: Record<string, string> = {
   material:
@@ -240,6 +261,7 @@ export default async function CustomFlagDetail({
   const flag = await getCustomFlagBySlug(slug);
   if (!flag) notFound();
 
+  const isMast = flag.slug === "mast-flags";
   const features = parseFeatureList(flag.productFeaturesHtml);
   const details = parseDetails(flag.detailsHtml);
   const featureHeading = details.heading ?? "Capture Attention, Naturally.";
@@ -263,7 +285,7 @@ export default async function CustomFlagDetail({
       <div className="global-styles w-embed" />
       <Navigation />
       <main className="main-wrapper">
-        <Configurator>
+        <Configurator slug={flag.slug}>
           <section id="discover" className="section_quote is-less">
             <div className="container-large">
               <div className="padding-global has-more-padding">
@@ -521,53 +543,90 @@ export default async function CustomFlagDetail({
                           </div>
                         </div>
 
-                        <div
-                          id="deliverySection"
-                          className="bf-ds"
-                          data-step="delivery"
-                          data-step-title="Delivery Routing"
-                        >
-                          <h3 className="bf-dt">Delivery Routing</h3>
-                          <div className="bf-do">
-                            <div
-                              data-delivery="express"
-                              className="bf-dopt"
-                              data-fc-option=""
-                              data-fc-type="delivery"
-                              data-fc-id="express"
-                              data-fc-name="5 Days – NL Production (Interflag)"
-                            >
-                              <div className="bf-dn">
-                                <span>5 Days · NL Production (Interflag)</span>
-                                <span className="bf-bg bf-bge">€€</span>
-                              </div>
-                              <div className="bf-dd">
-                                CiCLO® sublimation — Interflag NL · 5 working
-                                days
-                              </div>
+                        {isMast ? (
+                          <div
+                            id="deliverySection"
+                            className="bf-ds"
+                            data-step="delivery"
+                            data-step-title="Production & Delivery"
+                          >
+                            <h3 className="bf-dt">Production &amp; Delivery</h3>
+                            <div className="bf-do">
+                              {MAST_ROUTE_ORDER.map((route) => {
+                                const meta = MAST_ROUTE_META[route];
+                                return (
+                                  <div
+                                    key={route}
+                                    data-delivery={meta.material}
+                                    className="bf-dopt"
+                                    data-fc-option=""
+                                    data-fc-type="delivery"
+                                    data-fc-id={route}
+                                    data-fc-name={meta.label}
+                                  >
+                                    <div className="bf-dn">
+                                      <span>{meta.label}</span>
+                                    </div>
+                                    <div className="bf-dd">
+                                      {meta.leadLabel}
+                                      {meta.moq > 1
+                                        ? ` · MOQ ${meta.moq} pieces`
+                                        : ""}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
-                            <div
-                              data-delivery="standard"
-                              className="bf-dopt bf-dsel bf-cost-effective"
-                              data-fc-option=""
-                              data-fc-type="delivery"
-                              data-fc-id="standard"
-                              data-fc-name="3 Weeks – Chinese Production"
-                            >
-                              <div className="bf-dn">
-                                <span>3 Weeks · Chinese Production</span>
-                                <span className="bf-bg bf-bgd">
-                                  € · Most cost-effective
-                                </span>
+                          </div>
+                        ) : (
+                          <div
+                            id="deliverySection"
+                            className="bf-ds"
+                            data-step="delivery"
+                            data-step-title="Delivery Routing"
+                          >
+                            <h3 className="bf-dt">Delivery Routing</h3>
+                            <div className="bf-do">
+                              <div
+                                data-delivery="express"
+                                className="bf-dopt"
+                                data-fc-option=""
+                                data-fc-type="delivery"
+                                data-fc-id="express"
+                                data-fc-name="5 Days – NL Production (Interflag)"
+                              >
+                                <div className="bf-dn">
+                                  <span>5 Days · NL Production (Interflag)</span>
+                                  <span className="bf-bg bf-bge">€€</span>
+                                </div>
+                                <div className="bf-dd">
+                                  CiCLO® sublimation — Interflag NL · 5 working
+                                  days
+                                </div>
                               </div>
-                              <div className="bf-dd">
-                                CiCLO® sublimation — Made in China · 3 weeks
+                              <div
+                                data-delivery="standard"
+                                className="bf-dopt bf-dsel bf-cost-effective"
+                                data-fc-option=""
+                                data-fc-type="delivery"
+                                data-fc-id="standard"
+                                data-fc-name="3 Weeks – Chinese Production"
+                              >
+                                <div className="bf-dn">
+                                  <span>3 Weeks · Chinese Production</span>
+                                  <span className="bf-bg bf-bgd">
+                                    € · Most cost-effective
+                                  </span>
+                                </div>
+                                <div className="bf-dd">
+                                  CiCLO® sublimation — Made in China · 3 weeks
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
+                        )}
 
-                        {flag.sizes.length > 0 && (
+                        {isMast ? (
                           <div
                             className="sepc-container"
                             data-step="size"
@@ -578,34 +637,73 @@ export default async function CustomFlagDetail({
                             </div>
                             <div className="spec-types">
                               <div role="list" className="collection-list-5">
-                                {flag.sizes.map((s) => (
+                                {MAST_SIZES.map((s) => (
                                   <div
-                                    key={s.id}
+                                    key={s}
                                     role="listitem"
                                     className="spec-option"
                                     data-fc-option=""
                                     data-fc-type="size"
-                                    data-fc-id={s.id}
-                                    data-fc-name={s.name}
+                                    data-fc-id={s}
+                                    data-fc-name={`${s} cm`}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
-                                      src={s.imageUrl ?? ICONS.sizeDefault}
+                                      src={ICONS.sizeDefault}
                                       loading="lazy"
-                                      alt={s.name}
+                                      alt={`${s} cm`}
                                       className="sizeimage"
                                     />
-                                    <div className="sizetitle">{s.name}</div>
-                                    {s.miniLabel && (
-                                      <div className="actual-size">
-                                        {s.miniLabel}
-                                      </div>
-                                    )}
+                                    <div className="sizetitle">
+                                      {s.replace("x", " × ")} cm
+                                    </div>
+                                    <div className="actual-size">{s} cm</div>
                                   </div>
                                 ))}
                               </div>
                             </div>
                           </div>
+                        ) : (
+                          flag.sizes.length > 0 && (
+                            <div
+                              className="sepc-container"
+                              data-step="size"
+                              data-step-title="Select Size"
+                            >
+                              <div className="spec-title">
+                                <div className="text-block-5">Select Size</div>
+                              </div>
+                              <div className="spec-types">
+                                <div role="list" className="collection-list-5">
+                                  {flag.sizes.map((s) => (
+                                    <div
+                                      key={s.id}
+                                      role="listitem"
+                                      className="spec-option"
+                                      data-fc-option=""
+                                      data-fc-type="size"
+                                      data-fc-id={s.id}
+                                      data-fc-name={s.name}
+                                    >
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={s.imageUrl ?? ICONS.sizeDefault}
+                                        loading="lazy"
+                                        alt={s.name}
+                                        className="sizeimage"
+                                      />
+                                      <div className="sizetitle">{s.name}</div>
+                                      {s.miniLabel && (
+                                        <div className="actual-size">
+                                          {s.miniLabel}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          )
                         )}
 
                         {flag.pricings.length > 0 && (
@@ -621,50 +719,77 @@ export default async function CustomFlagDetail({
                             </div>
                             <div className="spec-quantity-pricing-types">
                               <div role="list" className="collection-list-8">
-                                {flag.pricings.map((p) => (
-                                  <div
-                                    key={p.id}
-                                    role="listitem"
-                                    className="spec-quantity-pricing-option"
-                                    data-fc-option=""
-                                    data-fc-type="pricing"
-                                    data-fc-id={p.id}
-                                    data-fc-name={p.quantity ?? p.name}
-                                    data-fc-quantity={p.quantity ?? ""}
-                                    data-fc-price={p.price ?? ""}
-                                  >
-                                    <div className="quanitity-box">
-                                      <div className="quantitycount">
-                                        {p.quantity ?? p.name}
-                                      </div>
-                                      {p.tagImageUrl && (
-                                        // eslint-disable-next-line @next/next/no-img-element
-                                        <img
-                                          src={p.tagImageUrl}
-                                          loading="lazy"
-                                          alt=""
-                                          className="image-6"
-                                        />
-                                      )}
-                                    </div>
-                                    <div className="price-box">
-                                      {p.price && (
-                                        <div className="quantityprice">
-                                          {p.price}
+                                {isMast
+                                  ? MAST_QTY_TIERS.map((qty) => (
+                                      <div
+                                        key={qty}
+                                        role="listitem"
+                                        className="spec-quantity-pricing-option"
+                                        data-fc-option=""
+                                        data-fc-type="pricing"
+                                        data-fc-id={`mast-q-${qty}`}
+                                        data-fc-name={`${qty}x`}
+                                        data-fc-quantity={String(qty)}
+                                        data-fc-price=""
+                                      >
+                                        <div className="quanitity-box">
+                                          <div className="quantitycount">
+                                            {`${qty}x`}
+                                          </div>
                                         </div>
-                                      )}
-                                      <div className="text-block-49">
-                                        /each
-                                        <br />
-                                      </div>
-                                      {p.discount && (
-                                        <div className="discount">
-                                          {p.discount}
+                                        <div className="price-box">
+                                          <div className="quantityprice">—</div>
+                                          <div className="text-block-49">
+                                            /each
+                                            <br />
+                                          </div>
                                         </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
+                                      </div>
+                                    ))
+                                  : flag.pricings.map((p) => (
+                                      <div
+                                        key={p.id}
+                                        role="listitem"
+                                        className="spec-quantity-pricing-option"
+                                        data-fc-option=""
+                                        data-fc-type="pricing"
+                                        data-fc-id={p.id}
+                                        data-fc-name={p.quantity ?? p.name}
+                                        data-fc-quantity={p.quantity ?? ""}
+                                        data-fc-price={p.price ?? ""}
+                                      >
+                                        <div className="quanitity-box">
+                                          <div className="quantitycount">
+                                            {p.quantity ?? p.name}
+                                          </div>
+                                          {p.tagImageUrl && (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                              src={p.tagImageUrl}
+                                              loading="lazy"
+                                              alt=""
+                                              className="image-6"
+                                            />
+                                          )}
+                                        </div>
+                                        <div className="price-box">
+                                          {p.price && (
+                                            <div className="quantityprice">
+                                              {p.price}
+                                            </div>
+                                          )}
+                                          <div className="text-block-49">
+                                            /each
+                                            <br />
+                                          </div>
+                                          {p.discount && (
+                                            <div className="discount">
+                                              {p.discount}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    ))}
                               </div>
                             </div>
 
@@ -730,7 +855,50 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
-                        {flag.slug === "beach-flags" ? (
+                        {isMast ? (
+                          <div
+                            className="config-container"
+                            data-step="configuration"
+                            data-step-title="Finishing"
+                          >
+                            <div className="config-title">
+                              <div className="text-block-5">Finishing</div>
+                            </div>
+                            <div className="config-types">
+                              <div role="list" className="collection-list-6">
+                                {MAST_FINISHING.map((c) => (
+                                  <div
+                                    key={c.id}
+                                    role="listitem"
+                                    className="config-options"
+                                    data-fc-option=""
+                                    data-fc-type="configuration"
+                                    data-fc-id={c.id}
+                                    data-fc-name={c.name}
+                                    data-fc-price="0"
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={ICONS.configDefault}
+                                      loading="lazy"
+                                      alt={c.name}
+                                      className="image"
+                                    />
+                                    <div className="configurationtitle">
+                                      {c.name}
+                                    </div>
+                                    <div className="configurationimage">
+                                      {c.note}
+                                    </div>
+                                    <div className="configurationprice">
+                                      Included
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        ) : flag.slug === "beach-flags" ? (
                           // Beach Flags: fixed hardware-foundation options
                           // (single-select radios). Overrides the DB
                           // configurations so the labels + surcharges match the
