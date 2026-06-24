@@ -16,14 +16,14 @@ import { buildQuotationPdf } from "@/lib/quotation";
  * land in a manual-quote workflow:
  *
  *   1. Order submitted → status `awaiting_shipping_quote`.   ← handled here.
- *   2. Team enters manual shipping cost (`/admin/quote/[ref]`).
- *   3. System emails customer a Pay Now link (`/quote/[ref]`).
+ *   2. Business prices the carrier rate and follows up with the customer
+ *      OFFLINE (email/payment handled outside the app — there is no admin UI).
  *
  * This endpoint handles step 1: validate the trigger conditions, persist
- * the order as `awaiting_shipping_quote`, email the team a notification
- * so someone can price the carrier rate, and redirect the browser to
- * `/order/awaiting-quote`. The team then completes steps 2–3 via
- * `/admin/quote/[ref]` → `/api/admin/quote`.
+ * the order as `awaiting_shipping_quote`, email the business the quotation
+ * PDF so someone can price the carrier rate, email the customer a plain
+ * "request received" notice, and redirect the browser to
+ * `/order/awaiting-quote`. The business then completes step 2 offline.
  *
  * Re-running the trigger check server-side means a client that
  * bypasses the disabled Place Order button cannot trick us into
@@ -132,6 +132,26 @@ export async function POST(request: Request) {
     .slice(2, 8)
     .toUpperCase()}`;
 
+  // Sequential quote number for the visible NUMBER cell, e.g. "2026-0007".
+  // Counts the quote requests already recorded this year and adds one. Low
+  // volume + offline flow, so a simple count is fine (no DB sequence needed);
+  // a count failure just falls back to a timestamp-based suffix.
+  const year = new Date().getFullYear();
+  let quoteNumber = `${year}-${String(Date.now() % 10000).padStart(4, "0")}`;
+  try {
+    const { count } = await supabase
+      .from("stripe_orders")
+      .select("reference", { count: "exact", head: true })
+      .eq("status", "awaiting_shipping_quote")
+      .gte("created_at", `${year}-01-01T00:00:00.000Z`);
+    quoteNumber = `${year}-${String((count ?? 0) + 1).padStart(4, "0")}`;
+  } catch (err) {
+    console.error(`[request-quote] quote-number count failed for ${reference}:`, err);
+  }
+  // Persist the assigned number alongside the order (no schema column exists),
+  // so a later re-render of the same order keeps the same number.
+  const quoteMetaLine = { kind: "quote_meta" as const, quoteNumber };
+
   // Persist the customer's ship-to address as a pseudo-line in `items` (no
   // schema column exists for it). The quotation PDF reads this back so its TO
   // block is populated from the customer's own order. Mirrors how the
@@ -149,9 +169,9 @@ export async function POST(request: Request) {
   const { error: insertErr } = await supabase.from("stripe_orders").insert({
     reference,
     status: "awaiting_shipping_quote",
-    amount_total_cents: 0, // total locked until admin sets shipping
+    amount_total_cents: 0, // total locked until the business prices shipping offline
     currency: body.items[0]?.currency ?? "EUR",
-    items: [...body.items, shipToLine],
+    items: [...body.items, shipToLine, quoteMetaLine],
     customer_email: customerEmail,
     customer_name: addr.fullName ?? null,
   });
@@ -172,7 +192,8 @@ export async function POST(request: Request) {
     try {
       const pdf = await buildQuotationPdf({
         reference,
-        items: [...body.items, shipToLine],
+        quoteNumber,
+        items: [...body.items, shipToLine, quoteMetaLine],
         currency: body.items[0]?.currency ?? "EUR",
         customer_name: addr.fullName ?? null,
         customer_email: customerEmail,

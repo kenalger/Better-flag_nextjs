@@ -13,28 +13,8 @@ import QuoteWidget from "./QuoteWidget";
 import AccessoryCard from "./AccessoryCard";
 import DownloadTemplate from "./DownloadTemplate";
 import { MODULE_4_ACCESSORIES } from "@/lib/pricing-modules";
-import { MAST_ROUTE_META, MAST_SIZES, type MastRoute } from "@/lib/mast-pricing";
+import { getRectConfig } from "@/lib/rect-flags";
 import type { CustomFlagAccessory } from "@/lib/shop";
-
-// Mast Flags finishing options (fixed; see skills/mast-flags.md). Clips +
-// Grommets are only meaningful at 100x150 cm and above — surfaced as a note.
-const MAST_FINISHING: { id: string; name: string; note: string }[] = [
-  { id: "rope-loop", name: "Rope & Loop", note: "Available for all sizes" },
-  { id: "clips", name: "Clips", note: "100×150 cm and above" },
-  { id: "grommets", name: "Grommets", note: "100×150 cm and above" },
-];
-
-// Mast routes in display order (CiCLO NL/China, then Hemptex NL/overseas).
-const MAST_ROUTE_ORDER: MastRoute[] = [
-  "ciclo-nl",
-  "ciclo-china",
-  "hemptex-nl",
-  "hemptex-overseas",
-];
-
-// Standard mast quantity tiers (the overseas route relabels to 100/200/500/1000
-// client-side in Configurator.tsx).
-const MAST_QTY_TIERS = [1, 5, 10, 25, 50, 100];
 
 const FEATURE_ICONS: Record<string, string> = {
   material:
@@ -261,7 +241,10 @@ export default async function CustomFlagDetail({
   const flag = await getCustomFlagBySlug(slug);
   if (!flag) notFound();
 
-  const isMast = flag.slug === "mast-flags";
+  // Rectangular flags (Mast Flags, Vertical Banners) share a code-driven
+  // size + production-route configurator. Null for every other flag, which
+  // keeps Beach Flags etc. on their original DB-driven path. See rect-flags.ts.
+  const rect = getRectConfig(flag.slug);
   const features = parseFeatureList(flag.productFeaturesHtml);
   const details = parseDetails(flag.detailsHtml);
   const featureHeading = details.heading ?? "Capture Attention, Naturally.";
@@ -543,7 +526,7 @@ export default async function CustomFlagDetail({
                           </div>
                         </div>
 
-                        {isMast ? (
+                        {rect ? (
                           <div
                             id="deliverySection"
                             className="bf-ds"
@@ -552,8 +535,8 @@ export default async function CustomFlagDetail({
                           >
                             <h3 className="bf-dt">Production &amp; Delivery</h3>
                             <div className="bf-do">
-                              {MAST_ROUTE_ORDER.map((route) => {
-                                const meta = MAST_ROUTE_META[route];
+                              {rect.routeOrder.map((route) => {
+                                const meta = rect.routeMeta[route];
                                 return (
                                   <div
                                     key={route}
@@ -626,7 +609,7 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
-                        {isMast ? (
+                        {rect ? (
                           <div
                             className="sepc-container"
                             data-step="size"
@@ -637,7 +620,7 @@ export default async function CustomFlagDetail({
                             </div>
                             <div className="spec-types">
                               <div role="list" className="collection-list-5">
-                                {MAST_SIZES.map((s) => (
+                                {rect.sizes.map((s) => (
                                   <div
                                     key={s}
                                     role="listitem"
@@ -706,7 +689,7 @@ export default async function CustomFlagDetail({
                           )
                         )}
 
-                        {flag.pricings.length > 0 && (
+                        {(rect || flag.pricings.length > 0) && (
                           <div
                             className="quantity-container"
                             data-step="quantity"
@@ -719,15 +702,15 @@ export default async function CustomFlagDetail({
                             </div>
                             <div className="spec-quantity-pricing-types">
                               <div role="list" className="collection-list-8">
-                                {isMast
-                                  ? MAST_QTY_TIERS.map((qty) => (
+                                {rect
+                                  ? rect.qtyTiers.map((qty) => (
                                       <div
                                         key={qty}
                                         role="listitem"
                                         className="spec-quantity-pricing-option"
                                         data-fc-option=""
                                         data-fc-type="pricing"
-                                        data-fc-id={`mast-q-${qty}`}
+                                        data-fc-id={`rect-q-${qty}`}
                                         data-fc-name={`${qty}x`}
                                         data-fc-quantity={String(qty)}
                                         data-fc-price=""
@@ -855,7 +838,7 @@ export default async function CustomFlagDetail({
                           </div>
                         )}
 
-                        {isMast ? (
+                        {rect && rect.finishing.length > 0 ? (
                           <div
                             className="config-container"
                             data-step="configuration"
@@ -866,7 +849,7 @@ export default async function CustomFlagDetail({
                             </div>
                             <div className="config-types">
                               <div role="list" className="collection-list-6">
-                                {MAST_FINISHING.map((c) => (
+                                {rect.finishing.map((c) => (
                                   <div
                                     key={c.id}
                                     role="listitem"

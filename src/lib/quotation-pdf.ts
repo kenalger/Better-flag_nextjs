@@ -16,12 +16,13 @@ import {
  * headless browser or native deps, so it runs in any serverless runtime. Same
  * approach as job-order-pdf.ts and customer-invoice-pdf.ts.
  *
- * The layout mirrors the owner's reference quotation (`2026-0006.pdf`,
- * a Moneybird-style document): a purple/black header band with the white
- * BETTER FLAGS badge + concentric arc decoration, FROM / TO blocks, a
- * DOCUMENT · NUMBER · DATE · DUE DATE meta row, a purple-headed line-items
- * table (Quantity · Description · Price · Total · VAT), a purple grand total,
- * COMMENTS + PAYMENT DETAILS boxes, and a dark footer band.
+ * The layout mirrors the owner's reference quotation
+ * (`docs/design/quotation-concept_4.pdf`, a Moneybird-style document): a
+ * purple/black header band with the white BETTER FLAGS badge + concentric arc
+ * decoration, FROM / TO blocks, a DOCUMENT · NUMBER · DATE meta row (no due
+ * date), a purple-headed line-items table (Quantity · Description · Price ·
+ * Total · VAT), a purple grand total, COMMENTS + PAYMENT DETAILS boxes, and a
+ * dark footer band.
  *
  * Returns the PDF bytes; the caller base64-encodes them into a SendGrid
  * attachment. See quotation.ts.
@@ -35,7 +36,8 @@ const CONTENT_W = PAGE_W - MARGIN * 2;
 
 // Palette — brand purple + the reference's accent arcs / dark footer.
 const PURPLE = rgb(0.341, 0.341, 0.859); // #5757DB
-const NEAR_BLACK = rgb(0.082, 0.082, 0.11); // header right block
+const SUBTITLE = rgb(0.49, 0.49, 0.93); // lighter lavender for the header subtitle
+const NEAR_BLACK = rgb(0.11, 0.11, 0.102); // #1c1c1a header middle block
 const WHITE = rgb(1, 1, 1);
 const INK = rgb(0.173, 0.141, 0.129); // #2c2421
 const MUTED = rgb(0.357, 0.314, 0.29); // #5b504a
@@ -43,9 +45,11 @@ const RULE = rgb(0.906, 0.886, 0.855); // #e7e2da
 const PANEL_BG = rgb(0.953, 0.941, 0.918); // #f3f0ea grey boxes
 const FOOTER_BG = rgb(0.173, 0.227, 0.322); // #2c3a52
 const FOOTER_FG = rgb(0.74, 0.78, 0.84);
-const ARC_1 = rgb(0.886, 0.357, 0.165); // #e25b2a orange
-const ARC_2 = rgb(0.953, 0.553, 0.235); // #f38d3c mid
-const ARC_3 = rgb(0.957, 0.776, 0.259); // #f4c642 yellow
+// Header right-side decoration: three horizontal bands (verbatim from the
+// reference quotation header).
+const BAND_ORANGE = rgb(0.855, 0.31, 0.188); // #da4f30
+const BAND_GOLD = rgb(0.945, 0.647, 0.004); // #f1a501
+const BAND_INDIGO = rgb(0.2, 0.212, 0.482); // #33367b
 
 export type QuotationLine = {
   quantity: number;
@@ -60,12 +64,10 @@ export type QuotationLine = {
 };
 
 export type QuotationInput = {
-  /** NUMBER cell — reuses the order reference. */
-  reference: string;
+  /** NUMBER cell — the sequential quote number, e.g. "2026-0007". */
+  quoteNumber: string;
   /** DATE cell — already-formatted dd-mm-yyyy. */
   quoteDate: string;
-  /** DUE DATE cell — already-formatted dd-mm-yyyy. */
-  dueDate: string;
   /** Header subtitle under "QUOTATION" (customer / project name). */
   subtitle?: string | null;
   /** TO block — customer name + address lines. */
@@ -199,6 +201,21 @@ function fitSize(font: PDFFont, text: string, max: number, maxW: number): number
   return size;
 }
 
+/** Truncate `text` with a trailing "..." so it fits `maxW` at `size`. Returns
+ *  the text unchanged when it already fits. */
+function ellipsize(font: PDFFont, text: string, size: number, maxW: number): string {
+  if (font.widthOfTextAtSize(text, size) <= maxW) return text;
+  const ell = "...";
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (font.widthOfTextAtSize(text.slice(0, mid) + ell, size) <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return text.slice(0, lo).trimEnd() + ell;
+}
+
 function right(font: PDFFont, page: PDFPage, text: string, rx: number, y: number, size: number, color = INK): void {
   page.drawText(text, { x: rx - font.widthOfTextAtSize(text, size), y, size, font, color });
 }
@@ -213,9 +230,8 @@ export async function renderQuotationPdf(
   const logo = await doc.embedPng(QUOTATION_LOGO_PNG_BASE64);
 
   // Sanitize all dynamic strings up front.
-  const reference = winAnsi(input.reference);
+  const quoteNumber = winAnsi(input.quoteNumber);
   const quoteDate = winAnsi(input.quoteDate);
-  const dueDate = winAnsi(input.dueDate);
   const subtitle = input.subtitle ? winAnsi(input.subtitle) : null;
   const toName = winAnsi(input.to.name || "Customer");
   const toLines = input.to.lines.map(winAnsi).filter(Boolean);
@@ -227,28 +243,32 @@ export async function renderQuotationPdf(
     vatLabel: winAnsi(l.vatLabel),
   }));
 
-  // ===== Header band =====
-  const headerH = 132;
-  const headTop = ctx.y;
+  // ===== Header band (flush to the page top, like the reference) =====
+  const headerH = 124;
+  const headTop = PAGE_H;
   const headBottom = headTop - headerH;
-  // Black right block (full width), then purple left block over it.
+  // Near-black middle block (full width), then the purple badge block over its left.
   ctx.page.drawRectangle({ x: 0, y: headBottom, width: PAGE_W, height: headerH, color: NEAR_BLACK });
-  ctx.page.drawRectangle({ x: 0, y: headBottom, width: PAGE_W * 0.32, height: headerH, color: PURPLE });
+  const purpleW = PAGE_W * 0.227;
+  ctx.page.drawRectangle({ x: 0, y: headBottom, width: purpleW, height: headerH, color: PURPLE });
 
-  // Concentric arc decoration, top-right corner (three quarter-rings).
-  const cx = PAGE_W;
-  const cy = headTop;
-  const ring = (radius: number, color: ReturnType<typeof rgb>) => {
-    // Approximate a filled quarter-disc with an SVG path (centered at top-right).
-    const p = `M ${cx} ${0} L ${cx - radius} ${0} A ${radius} ${radius} 0 0 1 ${cx} ${-radius} Z`;
-    ctx.page.drawSvgPath(p, { x: 0, y: cy, color, borderWidth: 0 });
-  };
-  ring(120, ARC_1);
-  ring(86, ARC_2);
-  ring(52, ARC_3);
-  // Mask the inner part back to black so the rings read as bands, not discs.
-  const maskP = `M ${cx} ${0} L ${cx - 30} ${0} A ${30} ${30} 0 0 1 ${cx} ${-30} Z`;
-  ctx.page.drawSvgPath(maskP, { x: 0, y: cy, color: NEAR_BLACK, borderWidth: 0 });
+  // Right-side decoration: three equal horizontal bands (orange / gold / indigo)
+  // with a large translucent "sun" disc overlaid at their inner edge.
+  const bandX = PAGE_W * 0.782;
+  const bandW = PAGE_W - bandX;
+  const bandH = headerH / 3;
+  ctx.page.drawRectangle({ x: bandX, y: headTop - bandH, width: bandW, height: bandH, color: BAND_ORANGE });
+  ctx.page.drawRectangle({ x: bandX, y: headTop - bandH * 2, width: bandW, height: bandH, color: BAND_GOLD });
+  ctx.page.drawRectangle({ x: bandX, y: headBottom, width: bandW, height: headerH - bandH * 2, color: BAND_INDIGO });
+  const discR = headerH * 0.42;
+  ctx.page.drawCircle({
+    x: bandX + discR, // left edge tangent to the band start, so it never crosses the black block
+    y: headBottom + headerH / 2,
+    size: discR,
+    color: rgb(0, 0, 0),
+    opacity: 0.16,
+    borderWidth: 0,
+  });
 
   // White badge logo, far left, vertically centered in the band.
   const logoH = 78;
@@ -260,13 +280,20 @@ export async function renderQuotationPdf(
     height: logoH,
   });
 
-  // Title + subtitle (start to the right of the purple block).
-  const titleX = PAGE_W * 0.32 + 18;
-  ctx.page.drawText("QUOTATION", { x: titleX, y: headTop - 56, size: 30, font: bold, color: PURPLE });
+  // Title + customer-name subtitle (start to the right of the purple block).
+  const titleX = purpleW + 18;
+  ctx.page.drawText("QUOTATION", { x: titleX, y: headTop - 52, size: 30, font: bold, color: PURPLE });
   if (subtitle) {
-    ctx.page.drawText(subtitle, { x: titleX, y: headTop - 84, size: 14, font: bold, color: PURPLE });
+    const maxSubW = bandX - 12 - titleX; // keep clear of the band decoration
+    ctx.page.drawText(ellipsize(bold, subtitle, 12, maxSubW), {
+      x: titleX,
+      y: headTop - 80,
+      size: 12,
+      font: bold,
+      color: SUBTITLE,
+    });
   }
-  ctx.y = headBottom - 34;
+  ctx.y = headBottom - 30;
 
   // ===== FROM / TO blocks =====
   const colGap = 24;
@@ -274,21 +301,37 @@ export async function renderQuotationPdf(
   const fromX = MARGIN;
   const toX = MARGIN + colW + colGap;
 
-  const label = (text: string, x: number, strongText: string) => {
+  // The strong text (customer name on the TO side) is clamped to the width
+  // available before the page/column edge, so a long name can't run off-page —
+  // it ellipsizes rather than overflowing.
+  const label = (text: string, x: number, strongText: string, rightEdge: number) => {
     ctx.page.drawText(text, { x, y: ctx.y, size: 8.5, font: bold, color: MUTED });
     const lw = bold.widthOfTextAtSize(text, 8.5);
-    ctx.page.drawText(strongText, { x: x + lw + 6, y: ctx.y, size: 11, font: bold, color: INK });
+    const sx = x + lw + 6;
+    const avail = Math.max(20, rightEdge - sx);
+    ctx.page.drawText(ellipsize(bold, strongText, 11, avail), {
+      x: sx,
+      y: ctx.y,
+      size: 11,
+      font: bold,
+      color: INK,
+    });
   };
-  label("FROM", fromX, "BETTER FLAGS");
-  label("TO", toX, toName);
+  label("FROM", fromX, "BETTER FLAGS", toX - colGap);
+  label("TO", toX, toName, MARGIN + CONTENT_W);
   ctx.y -= 12;
 
-  // Boxes (equal height) with a colored left bar.
+  // Boxes (equal height) with a colored left bar. Wrap every line to the box's
+  // inner width so a long customer address/email can't run off the page — the
+  // box then grows vertically to fit the wrapped lines.
   const boxPadX = 12;
   const boxPadY = 12;
-  const fromBodyLines = FROM_LINES;
-  const toBodyLines = toLines.length ? toLines : ["—"];
   const lineH = 14;
+  const boxInnerW = colW - boxPadX * 2;
+  const fromBodyLines = FROM_LINES.flatMap((l) => wrapOne(font, l, 10, boxInnerW));
+  const toBodyLines = (toLines.length ? toLines : ["—"]).flatMap((l) =>
+    wrapOne(font, l, 10, boxInnerW),
+  );
   const boxH = boxPadY * 2 + Math.max(fromBodyLines.length, toBodyLines.length) * lineH;
   const boxTop = ctx.y;
 
@@ -305,14 +348,13 @@ export async function renderQuotationPdf(
   drawBox(toX, rgb(0.62, 0.62, 0.62), toBodyLines, INK);
   ctx.y = boxTop - boxH - 26;
 
-  // ===== Meta row: DOCUMENT · NUMBER · DATE · DUE DATE =====
+  // ===== Meta row: DOCUMENT · NUMBER · DATE (no due date) =====
   const metaCols = [
     { k: "DOCUMENT", v: "Quotation" },
-    { k: "NUMBER", v: reference },
+    { k: "NUMBER", v: quoteNumber },
     { k: "DATE", v: quoteDate },
-    { k: "DUE DATE", v: dueDate },
   ];
-  const mColW = CONTENT_W / 4;
+  const mColW = CONTENT_W / metaCols.length;
   metaCols.forEach((c, i) => {
     const x = MARGIN + i * mColW;
     ctx.page.drawText(c.k, { x, y: ctx.y, size: 8, font: bold, color: MUTED });

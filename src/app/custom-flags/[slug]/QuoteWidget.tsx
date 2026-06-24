@@ -21,12 +21,7 @@ import {
   toShape,
   toSize,
 } from "@/lib/pricing-modules";
-import {
-  MAST_SKUS,
-  MAST_WEIGHTS_GRAMS,
-  resolveMastRoute,
-  toMastSize,
-} from "@/lib/mast-pricing";
+import { getRectConfig } from "@/lib/rect-flags";
 import { buildCatalogSku } from "@/lib/catalog-sku";
 
 /**
@@ -225,10 +220,10 @@ export default function QuoteWidget({
       if (type === "model") setModel(option);
       else if (type === "material") {
         setMaterial(option);
-        // Mast Flags: material does NOT auto-pick a route. Each material offers
-        // two real delivery routes the user must choose (see mast-pricing.ts).
+        // Rect flags (Mast, Vertical): material does NOT auto-pick a route. The
+        // user chooses a production route per material (see rect-flags.ts).
         // Clear any stale route so pricing stays "—" until one is picked.
-        if (flagSlug === "mast-flags") {
+        if (getRectConfig(flagSlug)) {
           setDelivery({ type: "delivery", id: "", name: "", price: 0 });
         }
         // Material drives the Delivery Routing step:
@@ -449,21 +444,19 @@ export default function QuoteWidget({
       // See skills/skuSetup.md and skills/unit_measurement.md.
       let catalogSku: string | null;
       let weightGrams: number | null;
-      if (flagSlug === "mast-flags") {
-        // Mast: SKU + weight come from the route (material+delivery) × size.
-        const mastSize = toMastSize(size?.name ?? null);
-        const mastRoute = resolveMastRoute(
+      const rect = getRectConfig(flagSlug);
+      if (rect) {
+        // Rect flags (Mast, Vertical): SKU + weight come from the route
+        // (material+delivery) × size.
+        const rectSize = rect.toSize(size?.name ?? null);
+        const rectRoute = rect.resolveRoute(
           material?.id ?? null,
           delivery?.id ?? null,
         );
         catalogSku =
-          mastRoute && mastSize
-            ? MAST_SKUS[mastRoute]?.[mastSize] ?? null
-            : null;
+          rectRoute && rectSize ? rect.skuFor(rectRoute, rectSize) : null;
         weightGrams =
-          mastRoute && mastSize
-            ? MAST_WEIGHTS_GRAMS[mastRoute]?.[mastSize] ?? null
-            : null;
+          rectRoute && rectSize ? rect.weightFor(rectRoute, rectSize) : null;
       } else {
         const shape = toShape(model?.name);
         const sizeKey = toSize(size?.name);

@@ -8,11 +8,7 @@ import {
   getTierPrice,
   type ModuleKey,
 } from "@/lib/pricing-modules";
-import {
-  resolveMastRoute,
-  toMastSize,
-  mastTierPrice,
-} from "@/lib/mast-pricing";
+import { getRectConfig } from "@/lib/rect-flags";
 import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 /**
@@ -38,9 +34,10 @@ export default function Configurator({
     const root = rootRef.current;
     if (!root) return;
 
-    // Mast Flags use a different pricing engine (size+route, no model) — see
-    // src/lib/mast-pricing.ts. Detect via the data-flag-slug attr set below.
-    const isMast = root.getAttribute("data-flag-slug") === "mast-flags";
+    // Rectangular flags (Mast Flags, Vertical Banners) use a size+route pricing
+    // engine with no model step — see src/lib/rect-flags.ts. Detect via the
+    // data-flag-slug attr set below; null for every other (DB-driven) flag.
+    const rect = getRectConfig(root.getAttribute("data-flag-slug"));
 
     const cleanups: Array<() => void> = [];
 
@@ -122,8 +119,8 @@ export default function Configurator({
     const deliverySection =
       root.querySelector<HTMLElement>("#deliverySection");
     if (deliverySection) {
-      if (isMast) {
-        // Mast shows the routing step for BOTH materials; keep the step
+      if (rect) {
+        // Rect flags show the routing step for BOTH materials; keep the step
         // visible but hide every route card until a material is chosen.
         deliverySection.classList.remove("is-hidden");
         deliverySection
@@ -141,10 +138,10 @@ export default function Configurator({
         const handler = () => {
           if (!deliverySection) return;
           const id = option.getAttribute("data-fc-id");
-          if (isMast) {
-            // Never hide the routing step for mast — instead reveal only the
-            // routes for the chosen material and drop any stale selection from
-            // the other material's routes.
+          if (rect) {
+            // Never hide the routing step for rect flags — instead reveal only
+            // the routes for the chosen material and drop any stale selection
+            // from the other material's routes.
             deliverySection.classList.remove("is-hidden");
             deliverySection
               .querySelectorAll<HTMLElement>(".bf-dopt")
@@ -197,26 +194,27 @@ export default function Configurator({
     };
 
     const syncPrices = () => {
-      // ----- Mast Flags branch: size + route (no model), route-aware tiers ---
-      if (isMast) {
+      // ----- Rectangular-flag branch: size + route (no model), route-aware ---
+      if (rect) {
         const materialId = readSelectedAttr(".material-option", "data-fc-id");
         const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
         const sizeId = readSelectedAttr(".spec-option", "data-fc-id");
-        const route = resolveMastRoute(materialId, deliveryId);
-        const sizeKey = toMastSize(sizeId);
+        const route = rect.resolveRoute(materialId, deliveryId);
+        const sizeKey = rect.toSize(sizeId);
         const ready = !!(route && sizeKey);
-        const overseas = route === "hemptex-overseas";
-        // Overseas Hemptex uses bulk tiers (MOQ 100); the other routes use the
-        // standard ladder. Relabel the same 6 cards in place.
-        const stdQ = [1, 5, 10, 25, 50, 100];
-        const ovsQ = [100, 200, 500, 1000];
+        // Most routes use the standard ladder; a route flagged as the alt route
+        // (e.g. mast overseas Hemptex, MOQ 100) uses the bulk tiers. Relabel the
+        // same cards in place.
+        const usesAlt = !!(rect.altRoute && route === rect.altRoute);
+        const stdQ = rect.qtyTiers;
+        const altQ = rect.altTiers ?? [];
         tierCards.forEach((card, i) => {
           const labelEl = card.querySelector<HTMLElement>(".quantityprice");
           const countEl = card.querySelector<HTMLElement>(".quantitycount");
           let qty = 0;
-          if (overseas) {
-            if (i < ovsQ.length) {
-              qty = ovsQ[i];
+          if (usesAlt) {
+            if (i < altQ.length) {
+              qty = altQ[i];
               card.style.display = "";
             } else {
               card.style.display = "none";
@@ -233,7 +231,7 @@ export default function Configurator({
           }
           const price =
             ready && qty > 0 && route && sizeKey
-              ? mastTierPrice(route, sizeKey, qty)
+              ? rect.tierPrice(route, sizeKey, qty)
               : null;
           if (price !== null) {
             card.setAttribute("data-fc-price", price.toFixed(2));

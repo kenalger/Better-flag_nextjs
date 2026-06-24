@@ -11,11 +11,10 @@ import { renderQuotationPdf, type QuotationInput, type QuotationLine } from "./q
  * See quotation-pdf.ts (renderer) and skills/jobOrderEmail.md.
  */
 
-const VAT_LABEL = "0,00%"; // B2B shifted-tax — 0% VAT, matches the reference.
-const QUOTE_COMMENTS = "Thank you for your trust!";
-const QUOTE_PAYMENT_DETAILS =
-  "If you have any questions call: Niek on +31638731699 or email at niek@hemptex.earth.";
-const DUE_DATE_OFFSET_DAYS = 14;
+const VAT_LABEL = "0,00%"; // No VAT charged on quotations (matches the concept).
+// Owner: leave the COMMENTS + PAYMENT DETAILS boxes empty (blank panels).
+const QUOTE_COMMENTS = "";
+const QUOTE_PAYMENT_DETAILS = "";
 
 export type ShipToLine = {
   kind: "ship_to";
@@ -51,10 +50,15 @@ type OrderItem = {
   state?: string | null;
   zip?: string | null;
   country?: string | null;
+  // quote_meta pseudo-line
+  quoteNumber?: string | null;
 };
 
 export type QuotationOrder = {
   reference: string;
+  /** Sequential quote number shown in the NUMBER cell, e.g. "2026-0007".
+   *  Falls back to a `quote_meta` pseudo-line in `items`, then the reference. */
+  quoteNumber?: string | null;
   items: unknown;
   currency?: string | null;
   customer_name?: string | null;
@@ -104,6 +108,11 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
   const products = items.filter(isProductLine);
   const shipping = items.find((i) => i.kind === "shipping_quote");
   const shipTo = items.find((i) => i.kind === "ship_to");
+  const quoteMeta = items.find((i) => i.kind === "quote_meta");
+  // NUMBER cell: prefer the explicit field, then a persisted quote_meta line,
+  // then fall back to the raw order reference so older orders still render.
+  const quoteNumber =
+    order.quoteNumber || quoteMeta?.quoteNumber || order.reference;
 
   const currency = order.currency ?? "EUR";
 
@@ -151,13 +160,11 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
     .filter(Boolean);
 
   const now = order.created_at ? new Date(order.created_at) : new Date();
-  const due = new Date(now.getTime() + DUE_DATE_OFFSET_DAYS * 24 * 60 * 60 * 1000);
 
   return {
-    reference: order.reference,
+    quoteNumber,
     quoteDate: fmtDate(now),
-    dueDate: fmtDate(due),
-    subtitle: (order.customer_name || "").toUpperCase() || null,
+    subtitle: toName ? toName.toUpperCase() : null, // customer name under "QUOTATION"
     to: { name: toName, lines: toLines },
     lines,
     total: totalCents / 100,
