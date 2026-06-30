@@ -859,6 +859,7 @@ export default async function CustomFlagDetail({
                                     data-fc-id={c.id}
                                     data-fc-name={c.name}
                                     data-fc-price="0"
+                                    data-fc-min-size={c.minSize ?? ""}
                                   >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img

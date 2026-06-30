@@ -12,6 +12,15 @@ import { getRectConfig } from "@/lib/rect-flags";
 import { ACCESSORY_EVENT, type AccessoryChange } from "./AccessoryCard";
 
 /**
+ * Fired when a currently-selected Finishing option is gated out by a size
+ * change (e.g. picking Grommets at 200x300, then switching to 30x45). The
+ * QuoteWidget listens for this and clears its `configuration` state so the
+ * now-invalid finishing never flows into the Intervlag finishing map. Mirrors
+ * the window-CustomEvent pattern already used for ACCESSORY_EVENT / FLAG_QTY_EVENT.
+ */
+export const CONFIG_RESET_EVENT = "bf:config-reset";
+
+/**
  * Client island that wires up the configurator interactions:
  * - single-select highlight on .model-option / .spec-option /
  *   .spec-quantity-pricing-option / .config-options
@@ -193,9 +202,44 @@ export default function Configurator({
       return el?.getAttribute(attr) ?? null;
     };
 
+    // ----- Step 5 (Finishing) size-gating (rect flags) -----------------------
+    //  Some finishing options are only offered above a minimum size (Mast:
+    //  Clips + Grommets at 100×150 cm and above, tagged with `data-fc-min-size`
+    //  in the markup). Hide a card when the chosen size sits below its minimum;
+    //  show all options until a size is picked. Generic — driven entirely by the
+    //  data attribute, with no slug-specific knowledge here. No-op for finishing
+    //  steps without min-size gates (e.g. Vertical Banner renders none).
+    const syncFinishing = () => {
+      if (!rect) return;
+      const sizeId = readSelectedAttr(".spec-option", "data-fc-id");
+      const sizeIdx = sizeId ? rect.sizes.indexOf(sizeId) : -1;
+      root!
+        .querySelectorAll<HTMLElement>(
+          '.config-options[data-fc-type="configuration"]',
+        )
+        .forEach((card) => {
+          const minSize = card.getAttribute("data-fc-min-size");
+          if (!minSize) return; // ungated (e.g. Rope & Loop) — always visible
+          const minIdx = rect.sizes.indexOf(minSize);
+          // Before any size is chosen (sizeIdx < 0) keep every option visible.
+          const gatedOut = sizeIdx >= 0 && minIdx >= 0 && sizeIdx < minIdx;
+          card.style.display = gatedOut ? "none" : "";
+          if (gatedOut && card.classList.contains("selected")) {
+            // Drop the now-invalid selection from the DOM and tell the
+            // QuoteWidget to clear its `configuration` state (single-select,
+            // so at most one card is ever selected → one event).
+            card.classList.remove("selected");
+            window.dispatchEvent(new CustomEvent(CONFIG_RESET_EVENT));
+          }
+        });
+    };
+
     const syncPrices = () => {
       // ----- Rectangular-flag branch: size + route (no model), route-aware ---
       if (rect) {
+        // Re-gate the Finishing options on every size/route change (this branch
+        // runs on mount and via the .spec-option sync triggers below).
+        syncFinishing();
         const materialId = readSelectedAttr(".material-option", "data-fc-id");
         const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
         const sizeId = readSelectedAttr(".spec-option", "data-fc-id");

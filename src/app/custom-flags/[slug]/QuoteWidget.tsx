@@ -23,6 +23,7 @@ import {
 } from "@/lib/pricing-modules";
 import { getRectConfig } from "@/lib/rect-flags";
 import { buildCatalogSku } from "@/lib/catalog-sku";
+import { CONFIG_RESET_EVENT } from "./Configurator";
 
 /**
  * Sticky quote-builder widget + modal that lives on /custom-flags/[slug].
@@ -199,6 +200,14 @@ export default function QuoteWidget({
     };
     window.addEventListener(ACCESSORY_EVENT, handleAccessory);
 
+    // The configurator gates Finishing options by size (Mast: Clips + Grommets
+    // need 100×150 cm+). When the chosen size drops a currently-selected
+    // finishing, the configurator removes its `.selected` and fires this event —
+    // clear the matching `configuration` state so a stale finishing can't reach
+    // the cart / Intervlag finishing map. See Configurator's syncFinishing.
+    const handleConfigReset = () => setConfiguration(null);
+    window.addEventListener(CONFIG_RESET_EVENT, handleConfigReset);
+
     const handleClick = (event: Event) => {
       const target = event.target as HTMLElement | null;
 
@@ -309,6 +318,7 @@ export default function QuoteWidget({
 
     return () => {
       window.removeEventListener(ACCESSORY_EVENT, handleAccessory);
+      window.removeEventListener(CONFIG_RESET_EVENT, handleConfigReset);
       document.removeEventListener("click", handleClick);
       document.removeEventListener("click", handleCustomQuantity, true);
     };

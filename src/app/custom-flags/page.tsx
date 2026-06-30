@@ -8,13 +8,15 @@ import { listCustomFlags } from "@/lib/shop";
 export const revalidate = 300;
 
 // Curated display order for the collection grid (owner request 2026-06-17):
-// top row Vertical Banner + Beach Flags, bottom row Boat Flags + Car Flags.
+// top row Vertical Banner + Beach Flags, bottom row Mast Flags + Car Flags.
+// 2026-06-30 (owner request): Mast Flags replaced Boat Flags in the third slot;
+// Boat Flags drops to the default tail where Mast Flags previously appeared.
 // Anything not listed keeps its default (is_featured → name) order, appended
 // after, because Array.prototype.sort is stable.
 const CUSTOM_FLAG_ORDER = [
   "vertical banner",
   "beach flags",
-  "boat flags",
+  "mast flags",
   "car flags",
 ];
 

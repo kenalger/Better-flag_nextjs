@@ -44,7 +44,15 @@ export type RectRouteMeta = {
   moq: number;
 };
 
-export type RectFinishing = { id: string; name: string; note: string };
+export type RectFinishing = {
+  id: string;
+  name: string;
+  note: string;
+  /** Smallest size id (a value from `sizes`) this option is offered at, e.g.
+   *  "100x150". Undefined → available for every size. Drives the Step 5
+   *  size-gating in Configurator.tsx (data-driven, no slug-specific logic). */
+  minSize?: string;
+};
 
 export type RectConfig = {
   slug: string;
@@ -68,11 +76,12 @@ export type RectConfig = {
 };
 
 // Mast Flags finishing options (fixed; see skills/mast-flags.md). Clips +
-// Grommets are only meaningful at 100x150 cm and above — surfaced as a note.
+// Grommets are only offered at 100x150 cm and above — `minSize` gates them out
+// of the Finishing step for smaller flags; the note mirrors the same rule.
 const MAST_FINISHING: RectFinishing[] = [
   { id: "rope-loop", name: "Rope & Loop", note: "Available for all sizes" },
-  { id: "clips", name: "Clips", note: "100×150 cm and above" },
-  { id: "grommets", name: "Grommets", note: "100×150 cm and above" },
+  { id: "clips", name: "Clips", note: "100×150 cm and above", minSize: "100x150" },
+  { id: "grommets", name: "Grommets", note: "100×150 cm and above", minSize: "100x150" },
 ];
 
 const MAST_CONFIG: RectConfig = {

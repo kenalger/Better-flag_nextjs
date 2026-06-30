@@ -463,7 +463,118 @@ export default function CheckoutPage() {
                           ))}
                         </select>
                       </Field>
+                      {/* Billing address toggle — for non-business orders.
+                          Business orders use the "Invoice address" flow under
+                          the "Order as a business" section instead. UI-only
+                          (Stripe captures the real billing address on its
+                          payment step); reuses billing/billingSameAsShipping. */}
+                      {!isBusiness && (
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            marginTop: 12,
+                            fontSize: 13,
+                            color: "#2c2421",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={billingSameAsShipping}
+                            onChange={(e) =>
+                              setBillingSameAsShipping(e.target.checked)
+                            }
+                          />
+                          Billing address same as shipping
+                        </label>
+                      )}
                     </FormCard>
+
+                    {/* Billing Address — non-business order with a separate
+                        billing address. */}
+                    {!isBusiness && !billingSameAsShipping && (
+                      <FormCard title="Billing Address" subtitle="* Required">
+                        <Field label="Full Name" required>
+                          <input
+                            type="text"
+                            required
+                            value={billing.fullName}
+                            onChange={(e) =>
+                              setBilling((b) => ({ ...b, fullName: e.target.value }))
+                            }
+                            autoComplete="billing name"
+                            style={inputStyle}
+                          />
+                        </Field>
+                        <Field label="Street Address" required>
+                          <input
+                            type="text"
+                            required
+                            value={billing.street}
+                            onChange={(e) =>
+                              setBilling((b) => ({ ...b, street: e.target.value }))
+                            }
+                            autoComplete="billing street-address"
+                            style={inputStyle}
+                          />
+                        </Field>
+                        <div style={threeCol}>
+                          <Field label="City" required>
+                            <input
+                              type="text"
+                              required
+                              value={billing.city}
+                              onChange={(e) =>
+                                setBilling((b) => ({ ...b, city: e.target.value }))
+                              }
+                              autoComplete="billing address-level2"
+                              style={inputStyle}
+                            />
+                          </Field>
+                          <Field label="State/Province">
+                            <input
+                              type="text"
+                              value={billing.state}
+                              onChange={(e) =>
+                                setBilling((b) => ({ ...b, state: e.target.value }))
+                              }
+                              autoComplete="billing address-level1"
+                              style={inputStyle}
+                            />
+                          </Field>
+                          <Field label="Zip/Postal Code" required>
+                            <input
+                              type="text"
+                              required
+                              value={billing.zip}
+                              onChange={(e) =>
+                                setBilling((b) => ({ ...b, zip: e.target.value }))
+                              }
+                              autoComplete="billing postal-code"
+                              style={inputStyle}
+                            />
+                          </Field>
+                        </div>
+                        <Field label="Country" required>
+                          <select
+                            value={billing.country}
+                            onChange={(e) =>
+                              setBilling((b) => ({ ...b, country: e.target.value }))
+                            }
+                            autoComplete="billing country"
+                            style={inputStyle}
+                          >
+                            {ALLOWED_COUNTRIES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </FormCard>
+                    )}
 
                     {/* Shipping Method — live rate calculated from cart
                         weight × destination zone. Source of truth for the
