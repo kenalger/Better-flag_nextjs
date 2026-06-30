@@ -87,6 +87,8 @@ export type CustomerInvoiceInput = {
   shippingValue: string;     // "€10.00" / "Carrier rate — billed after order"
   total: number;             // euros (grand total)
   logoUrl: string;           // absolute URL to the white Better Flags logo
+  trackingUrl?: string | null;     // shipment tracking link (rendered only when present)
+  trackingCarrier?: string | null; // e.g. "PostNL", "DHL" — shown beside the track button
 };
 
 // ---------------------------------------------------------------------------
@@ -381,6 +383,10 @@ export function renderQuotationCopy(input: QuotationCopyInput): {
 // ---------------------------------------------------------------------------
 
 const BRAND_PURPLE = "#5757DB";
+// One legible lavender for all secondary text on the purple panel. Replaces the
+// three near-identical muddy tints (#cfccf5/#d6d4f3/#e7e3e3) the panel used to
+// mix; a single brighter value reads cleaner and holds contrast on the purple.
+const ON_PURPLE = "#dcdbf8";
 
 function eur(value: number, currency = "EUR"): string {
   try {
@@ -404,7 +410,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
   const summaryRow = (label: string, value: string, strong = false) => `
     <tr>
       <td style="padding:6px 0;font-size:${strong ? 16 : 14}px;color:${
-        strong ? "#ffffff" : "#e7e3e3"
+        strong ? "#ffffff" : ON_PURPLE
       };font-weight:${strong ? 700 : 400};">${escapeHtml(label)}</td>
       <td align="right" style="padding:6px 0;font-size:${
         strong ? 16 : 14
@@ -417,19 +423,19 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
   const lineRows = input.lines
     .map((l) => {
       const skuChip = l.sku
-        ? `<div style="margin:4px 0 2px;"><span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:#cfccf5;background:rgba(255,255,255,0.12);padding:2px 7px;border-radius:5px;letter-spacing:.3px;">${escapeHtml(
+        ? `<div style="margin:4px 0 2px;"><span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:${ON_PURPLE};background:rgba(255,255,255,0.12);padding:2px 7px;border-radius:5px;letter-spacing:.3px;">${escapeHtml(
             l.sku,
           )}</span></div>`
         : "";
       const weight = l.weightEachLabel
-        ? `<div style="font-size:11px;color:#cfccf5;margin-bottom:4px;">${escapeHtml(
+        ? `<div style="font-size:11px;color:${ON_PURPLE};margin-bottom:4px;">${escapeHtml(
             l.weightEachLabel,
           )}</div>`
         : "";
       const details = l.details
         .map(
           (d) =>
-            `<div style="font-size:12px;color:#d6d4f3;line-height:1.5;">${escapeHtml(
+            `<div style="font-size:12px;color:${ON_PURPLE};line-height:1.5;">${escapeHtml(
               d,
             )}</div>`,
         )
@@ -460,7 +466,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
           ${details}
         </td>
         <td align="right" style="padding:16px 0;border-bottom:1px solid rgba(255,255,255,0.18);vertical-align:top;white-space:nowrap;">
-          <div style="font-size:12px;color:#d6d4f3;">${l.quantity}×</div>
+          <div style="font-size:12px;color:${ON_PURPLE};">${l.quantity}×</div>
           <div style="font-size:15px;font-weight:700;color:#ffffff;margin-top:2px;">${escapeHtml(
             eur(l.lineTotal, currency),
           )}</div>
@@ -484,6 +490,30 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
     ? `Hi ${escapeHtml(input.customerName.split(" ")[0])},`
     : "Hi,";
 
+  // Tracking block (spec §6) — only when a shipment already exists.
+  const trackingBlock = input.trackingUrl
+    ? `
+    <tr><td style="padding:4px 28px 14px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#EEF4FF;border:1px solid #cdddff;border-radius:12px;">
+        <tr>
+          <td style="padding:14px 18px;vertical-align:middle;">
+            <div style="font-weight:700;font-size:14px;color:#2c2421;">Your order has shipped</div>
+            <div style="font-size:12px;color:#5b504a;margin-top:2px;">${
+              input.trackingCarrier
+                ? escapeHtml(input.trackingCarrier) + " &middot; "
+                : ""
+            }Follow your delivery in real time.</div>
+          </td>
+          <td align="right" style="padding:14px 18px;vertical-align:middle;white-space:nowrap;">
+            <a href="${escapeHtml(
+              input.trackingUrl,
+            )}" style="display:inline-block;padding:10px 16px;background:${BRAND_PURPLE};color:#ffffff;border-radius:8px;font-weight:700;font-size:13px;text-decoration:none;">Track shipment</a>
+          </td>
+        </tr>
+      </table>
+    </td></tr>`
+    : "";
+
   const html = /* html */ `
 <!doctype html>
 <html lang="en">
@@ -500,7 +530,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
         <tr>
           <td style="vertical-align:top;">
             <div style="font-weight:800;font-size:22px;color:#ffffff;letter-spacing:.3px;line-height:1.2;">Better Flags <span style="font-weight:500;opacity:.85;">| CiCLO Flags</span></div>
-            <div style="color:#cfccf5;font-size:12px;margin-top:6px;letter-spacing:.4px;text-transform:uppercase;">Order confirmation &amp; invoice</div>
+            <div style="color:${ON_PURPLE};font-size:12px;margin-top:6px;letter-spacing:.4px;text-transform:uppercase;">Order confirmation &amp; invoice</div>
           </td>
           <td align="right" style="vertical-align:middle;width:128px;padding-left:14px;">
             <img src="${escapeHtml(
@@ -546,14 +576,15 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
         ${shipToBlock}
       </div>
     </td></tr>
+    ${trackingBlock}
 
     <!-- Purple Order Summary panel -->
     <tr><td style="padding:18px 28px 8px;">
-      <div style="background:${BRAND_PURPLE};border-radius:12px 12px 0 0;padding:22px 22px 20px;">
+      <div style="background:${BRAND_PURPLE};border-radius:14px 14px 0 0;padding:24px 24px 22px;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:6px;">
           <tr>
             <td style="font-size:20px;font-weight:700;color:#ffffff;">Order Summary</td>
-            <td align="right" style="font-size:12px;color:#d6d4f3;">${input.lines.reduce(
+            <td align="right" style="font-size:12px;color:${ON_PURPLE};">${input.lines.reduce(
               (n, l) => n + l.quantity,
               0,
             )} ${
@@ -574,23 +605,26 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
           ${summaryRow(input.shippingLabel, input.shippingValue)}
           <tr><td colspan="2" style="padding:6px 0;"><div style="border-top:1px solid rgba(255,255,255,0.25);"></div></td></tr>
           ${summaryRow("Total", eur(input.total, currency), true)}
-          <tr><td colspan="2" style="font-size:12px;color:#d6d4f3;padding-top:2px;">excl. VAT</td></tr>
+          <tr><td colspan="2" style="font-size:12px;color:${ON_PURPLE};padding-top:2px;">excl. VAT</td></tr>
         </table>
 
-        <div style="text-align:center;margin-top:18px;color:#ffffff;font-size:13px;">
-          <em>1% donation to planet earth &quot;${escapeHtml(
+        <div style="margin-top:18px;border-top:1px solid rgba(255,255,255,0.18);padding-top:16px;text-align:center;color:#ffffff;font-size:13px;line-height:1.5;">
+          We donate <strong>1%</strong> of every order &mdash; ${escapeHtml(
             eur(input.total * 0.01, currency),
-          )}&quot;</em>
-          <div style="margin-top:8px;">
+          )} &mdash; to the planet.
+          <div style="margin-top:10px;">
             <!-- Hosted PNG (not the Webflow SVG) — Gmail/Outlook don't render SVG. -->
-            <img src="https://psjhorqfducctgsfhmbg.supabase.co/storage/v1/object/public/design-uploads/email-assets/onepct-for-the-planet.png" alt="1% For The Planet" width="120" style="width:120px;height:auto;border:0;" />
+            <img src="https://psjhorqfducctgsfhmbg.supabase.co/storage/v1/object/public/design-uploads/email-assets/onepct-for-the-planet.png" alt="1% For The Planet" width="116" style="width:116px;height:auto;border:0;opacity:.95;" />
           </div>
         </div>
       </div>
-      <!-- Receipt torn-ticket bottom edge — fine zig-zag of purple points on the
-           page-white, mirroring the /checkout panel's clip-path (degrades to a
-           flat purple strip in Outlook). -->
-      <div aria-hidden="true" style="height:9px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(45deg,#ffffff 50%,transparent 50%),linear-gradient(315deg,#ffffff 50%,transparent 50%);background-size:9px 9px;background-position:bottom;background-repeat:repeat-x;">&nbsp;</div>
+      <!-- Receipt torn-ticket bottom edge — purple teeth pointing down into the
+           white card, echoing the /checkout panel's clip-path. The 45° gradient
+           recipe only tiles gap-free when the cell is SQUARE (width == depth),
+           so we use 10px×10px: dense teeth packed edge-to-edge with no flat
+           blanks between them. (Degrades to a flat purple strip in Outlook,
+           which strips background-image.) -->
+      <div aria-hidden="true" style="height:10px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(45deg,#ffffff 50%,transparent 50%),linear-gradient(315deg,#ffffff 50%,transparent 50%);background-size:10px 10px;background-position:bottom left;background-repeat:repeat-x;">&nbsp;</div>
     </td></tr>
 
     <tr><td style="padding:24px 28px 4px;text-align:center;">

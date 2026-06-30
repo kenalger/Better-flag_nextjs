@@ -3,6 +3,7 @@ import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import PayNowButton from "./PayNowButton";
+import AcceptInvoiceButton from "./AcceptInvoiceButton";
 
 /**
  * Customer-facing quotation page reached from the "Your quote is ready"
@@ -420,7 +421,10 @@ export default async function QuotePage({
                   </div>
                 )}
                 {isQuoted && (
-                  <PayNowButton reference={order.reference} totalCents={totalCents} />
+                  <>
+                    <PayNowButton reference={order.reference} totalCents={totalCents} />
+                    <AcceptInvoiceButton reference={order.reference} />
+                  </>
                 )}
                 {isPaid && (
                   <div

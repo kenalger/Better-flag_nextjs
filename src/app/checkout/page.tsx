@@ -14,6 +14,9 @@ import {
   formatShippingValue,
   shippingRowLabel,
 } from "@/lib/shipping-rates";
+import { resolveTax, vatLabelFromBp } from "@/lib/tax-resolver";
+import StripePaymentBox from "./StripePaymentBox";
+
 
 /**
  * Dedicated checkout page. Renders the standard Webflow-Ecommerce-style
@@ -74,6 +77,48 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // ----- B2B / adaptive checkout (spec §1–§4) -----
+  const [isBusiness, setIsBusiness] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+  const [vatNumber, setVatNumber] = useState("");
+  // VIES validation status for the entered VAT number (advisory UX — the server
+  // re-validates before it ever applies reverse charge).
+  const [vatStatus, setVatStatus] = useState<{
+    state: "idle" | "checking" | "valid" | "invalid" | "unavailable";
+    name?: string | null;
+  }>({ state: "idle" });
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [dduAccepted, setDduAccepted] = useState(false);
+  const [payByInvoice, setPayByInvoice] = useState(false);
+
+  // Validate the VAT number via VIES (step 1.5) on blur. Never blocks checkout —
+  // an unreachable VIES is reported as "couldn't check", not "invalid".
+  const checkVat = async () => {
+    const v = vatNumber.trim();
+    if (!v) {
+      setVatStatus({ state: "idle" });
+      return;
+    }
+    setVatStatus({ state: "checking" });
+    try {
+      const res = await fetch("/api/vat/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vatNumber: v }),
+      });
+      const d = (await res.json()) as {
+        valid?: boolean;
+        serviceAvailable?: boolean;
+        name?: string | null;
+      };
+      if (d.valid) setVatStatus({ state: "valid", name: d.name ?? null });
+      else if (d.serviceAvailable === false) setVatStatus({ state: "unavailable" });
+      else setVatStatus({ state: "invalid" });
+    } catch {
+      setVatStatus({ state: "unavailable" });
+    }
+  };
+
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
   // Cart weight + zone-aware shipping quote. Both update live when the
@@ -114,14 +159,55 @@ export default function CheckoutPage() {
   const currency = items[0]?.currency ?? "EUR";
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  // Cart Interceptor (PDF "Cart Interceptor Logic"): in invoice mode the
-  // submit button is still active — it just routes to /api/checkout/request-quote
-  // instead of /api/checkout. The disabled state from the rate-matrix PR
-  // is replaced by an explicit "Request Shipping Quote" action.
-  const canSubmit = items.length > 0 && emailValid && !submitting;
 
+  // ----- VAT view (step 2.3) — DISPLAY only, flag-gated. Uses the SAME resolver
+  // the server charges with, so the shown VAT can't diverge from the charge. ---
+  const vatValidated = vatStatus.state === "valid";
+  const vatCountry =
+    isBusiness && !billingSameAsShipping ? billing.country : shipping.country;
+  const vatView = useMemo(
+    () =>
+      resolveTax({
+        isBusiness,
+        buyerCountry: vatCountry,
+        vatNumber: vatNumber.trim() || null,
+        vatValidated,
+        subtotalExclVatCents: Math.round(totals.total * 100),
+      }),
+    [isBusiness, vatCountry, vatNumber, vatValidated, totals.total],
+  );
+
+  // ----- Submit gating (spec §4): payment terms required; DDU ack also required
+  // for rest-of-world. A business order also needs a company name. -----
+  const needsDdu = zoneFor(shipping.country) === 3;
+  const termsOk = termsAccepted && (!needsDdu || dduAccepted);
+  const businessOk = !isBusiness || companyName.trim().length > 0;
+  // Cart Interceptor (PDF "Cart Interceptor Logic"): in invoice mode the submit
+  // button stays active — it just routes to /api/checkout/request-quote.
+  const canSubmit =
+    items.length > 0 && emailValid && termsOk && businessOk && !submitting;
+
+  // Shared checkout payload (spec §1–§4). The server re-validates the VAT number
+  // via VIES before applying reverse charge — `vatValidated` here is advisory.
+  const buildPayload = (payByInvoiceChoice: boolean) => ({
+    customerEmail: email.trim(),
+    shippingAddress: shipping,
+    items: items.map(toApiItem),
+    isBusiness,
+    companyName: isBusiness ? companyName.trim() || null : null,
+    vatNumber: isBusiness ? vatNumber.trim() || null : null,
+    vatValidated,
+    billingAddress: isBusiness && !billingSameAsShipping ? billing : null,
+    termsAcceptedAt: new Date().toISOString(),
+    dduAcknowledged: needsDdu ? dduAccepted : undefined,
+    payByInvoice: payByInvoiceChoice,
+  });
+
+  // Form submit handles ONLY the URL-returning paths: the Cart Interceptor quote
+  // and pay-by-invoice. Pay-now is confirmed on-page by the Payment Element.
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isManualQuote && !payByInvoice) return; // pay-now → Payment Element
     if (!canSubmit) {
       if (!emailValid) setError("Please enter a valid email.");
       return;
@@ -129,18 +215,13 @@ export default function CheckoutPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const payload = {
-        customerEmail: email.trim(),
-        shippingAddress: shipping,
-        items: items.map(toApiItem),
-      };
       const endpoint = isManualQuote
         ? "/api/checkout/request-quote"
         : "/api/checkout";
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(buildPayload(payByInvoice)),
       });
       const data = (await res.json().catch(() => ({}))) as {
         url?: string;
@@ -164,6 +245,38 @@ export default function CheckoutPage() {
             : "Couldn't start checkout.",
       );
       setSubmitting(false);
+    }
+  };
+
+  // Pay-now: create the PaymentIntent server-side (also persists the order) and
+  // return its client secret to the Payment Element to confirm on the page.
+  const createIntent = async (): Promise<
+    { clientSecret: string; reference: string } | { error: string }
+  > => {
+    if (!canSubmit) {
+      return {
+        error: emailValid ? "Please complete the form." : "Enter a valid email.",
+      };
+    }
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload(false)),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        clientSecret?: string;
+        reference?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.clientSecret || !data.reference) {
+        return { error: data.error || `Checkout failed (${res.status}).` };
+      }
+      return { clientSecret: data.clientSecret, reference: data.reference };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : "Couldn't start payment.",
+      };
     }
   };
 
@@ -207,6 +320,65 @@ export default function CheckoutPage() {
                           style={inputStyle}
                         />
                       </Field>
+                    </FormCard>
+
+                    {/* Order as a business (spec §1) — progressive disclosure:
+                        the VAT + invoice-address fields appear only when ON. */}
+                    <FormCard title="Order as a business">
+                      <label style={toggleRowStyle}>
+                        <input
+                          type="checkbox"
+                          checked={isBusiness}
+                          onChange={(e) => setIsBusiness(e.target.checked)}
+                        />
+                        <span>
+                          I&apos;m ordering as a business
+                          <span style={toggleHintStyle}>
+                            Adds a VAT number + invoice address; prices show
+                            ex-VAT.
+                          </span>
+                        </span>
+                      </label>
+                      {isBusiness && (
+                        <>
+                          <Field label="Company Name" required>
+                            <input
+                              type="text"
+                              required
+                              value={companyName}
+                              onChange={(e) => setCompanyName(e.target.value)}
+                              autoComplete="organization"
+                              style={inputStyle}
+                            />
+                          </Field>
+                          <Field label="VAT / Tax Number">
+                            <input
+                              type="text"
+                              value={vatNumber}
+                              onChange={(e) => {
+                                setVatNumber(e.target.value);
+                                setVatStatus({ state: "idle" });
+                              }}
+                              onBlur={checkVat}
+                              placeholder="e.g. NL862032763B01"
+                              style={inputStyle}
+                            />
+                          </Field>
+                          <VatStatusNote status={vatStatus} />
+                          {companyName.trim().length > 0 && (
+                            <label style={toggleRowStyle}>
+                              <input
+                                type="checkbox"
+                                checked={billingSameAsShipping}
+                                onChange={(e) =>
+                                  setBillingSameAsShipping(e.target.checked)
+                                }
+                              />
+                              <span>Invoice address same as delivery address</span>
+                            </label>
+                          )}
+                        </>
+                      )}
                     </FormCard>
 
                     {/* Shipping Address */}
@@ -389,33 +561,14 @@ export default function CheckoutPage() {
                             />
                           </Field>
                         </div>
-                        <label
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            marginTop: 12,
-                            fontSize: 13,
-                            color: "#2c2421",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={billingSameAsShipping}
-                            onChange={(e) =>
-                              setBillingSameAsShipping(e.target.checked)
-                            }
-                          />
-                          Billing address same as shipping
-                        </label>
                       </FormCard>
                     )}
 
-                    {/* Billing Address — only when it differs from shipping */}
-                    {!billingSameAsShipping && (
+                    {/* Invoice Address — business order with a separate invoice
+                        address (spec §3). */}
+                    {isBusiness && !billingSameAsShipping && (
                       <FormCard
-                        title="Billing Address"
+                        title="Invoice Address"
                         subtitle="* Required"
                       >
                         <Field label="Full Name" required>
@@ -660,13 +813,29 @@ export default function CheckoutPage() {
                           margin: "14px 0",
                         }}
                       />
+                      {vatView.vatAmountCents > 0 && (
+                        <TotalsRow
+                          label={`VAT (${vatLabelFromBp(vatView.vatRateBp)})`}
+                          value={formatPrice(
+                            vatView.vatAmountCents / 100,
+                            currency,
+                          )}
+                        />
+                      )}
                       <TotalsRow
                         label="Total"
-                        value={formatPrice(totals.total, currency)}
+                        value={formatPrice(
+                          vatView.totalInclVatCents / 100,
+                          currency,
+                        )}
                         strong
                       />
                       <div style={{ fontSize: 12, color: "#fff" }}>
-                        excl. VAT
+                        {vatView.reverseCharge
+                          ? "VAT reverse-charged (Art. 196 EU VAT Directive)"
+                          : vatView.exported
+                            ? "Export — 0% VAT · import duties payable by buyer (DDU)"
+                            : "incl. VAT"}
                       </div>
 
                       <div
@@ -698,35 +867,112 @@ export default function CheckoutPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={!canSubmit}
-                      style={{
-                        width: "100%",
-                        background: canSubmit
+                    {/* Payment method choice (Phase 4) — business orders only.
+                        "Pay by invoice" creates an invoiced order (due +14d)
+                        instead of going to Stripe pay-now. */}
+                    {isBusiness && !isManualQuote && (
+                      <div style={payChoiceStyle}>
+                        <label style={payChoiceRow}>
+                          <input
+                            type="radio"
+                            name="paymethod"
+                            checked={!payByInvoice}
+                            onChange={() => setPayByInvoice(false)}
+                          />
+                          <span>Pay now — card, Apple / Google Pay, iDEAL</span>
+                        </label>
+                        <label style={payChoiceRow}>
+                          <input
+                            type="radio"
+                            name="paymethod"
+                            checked={payByInvoice}
+                            onChange={() => setPayByInvoice(true)}
+                          />
+                          <span>
+                            Pay by invoice — due in 14 days
+                            <span style={toggleHintStyle}>
+                              We email the invoice (PDF) with a payment link +
+                              IBAN.
+                            </span>
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Payment terms (spec §4) — required before placing the
+                        order; DDU acknowledgement also required for RoW. The
+                        timestamp is sent as `termsAcceptedAt`. */}
+                    <div style={termsBoxStyle}>
+                      <label style={termsRowStyle}>
+                        <input
+                          type="checkbox"
+                          checked={termsAccepted}
+                          onChange={(e) => setTermsAccepted(e.target.checked)}
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <Link
+                            href="/terms"
+                            style={{ color: "#5757DB", fontWeight: 600 }}
+                          >
+                            payment terms
+                          </Link>
+                          .
+                        </span>
+                      </label>
+                      {needsDdu && (
+                        <label style={termsRowStyle}>
+                          <input
+                            type="checkbox"
+                            checked={dduAccepted}
+                            onChange={(e) => setDduAccepted(e.target.checked)}
+                          />
+                          <span>
+                            I understand import duties, local taxes &amp; customs
+                            clearance fees are my responsibility (DDU — Duty
+                            Unpaid).
+                          </span>
+                        </label>
+                      )}
+                    </div>
+
+                    {isManualQuote || payByInvoice ? (
+                      <button
+                        type="submit"
+                        disabled={!canSubmit}
+                        style={{
+                          width: "100%",
+                          background: canSubmit ? "#5757DB" : "#cbcbcb",
+                          color: "#fff",
+                          padding: "14px 16px",
+                          borderRadius: 10,
+                          border: "none",
+                          fontWeight: 700,
+                          cursor: canSubmit ? "pointer" : "not-allowed",
+                          fontFamily: "inherit",
+                          fontSize: 14,
+                          marginTop: 16,
+                        }}
+                      >
+                        {submitting
                           ? isManualQuote
-                            ? "#5757DB"
-                            : "#FF5F2A"
-                          : "#cbcbcb",
-                        color: "#fff",
-                        padding: "14px 16px",
-                        borderRadius: 10,
-                        border: "none",
-                        fontWeight: 700,
-                        cursor: canSubmit ? "pointer" : "not-allowed",
-                        fontFamily: "inherit",
-                        fontSize: 14,
-                        marginTop: 16,
-                      }}
-                    >
-                      {submitting
-                        ? isManualQuote
-                          ? "Submitting quote request…"
-                          : "Redirecting to Stripe…"
-                        : isManualQuote
-                          ? "Request Shipping Quote"
-                          : "Place Order"}
-                    </button>
+                            ? "Submitting quote request…"
+                            : "Creating invoice…"
+                          : isManualQuote
+                            ? "Request Shipping Quote"
+                            : "Place order — pay by invoice"}
+                      </button>
+                    ) : (
+                      // Pay-now: the embedded Stripe Payment Element (spec §5).
+                      <div style={{ marginTop: 16 }}>
+                        <StripePaymentBox
+                          amountCents={Math.round(vatView.totalInclVatCents)}
+                          currency={currency}
+                          disabled={!canSubmit}
+                          createIntent={createIntent}
+                        />
+                      </div>
+                    )}
                     {error && (
                       <p
                         style={{
@@ -835,6 +1081,40 @@ function Field({
   );
 }
 
+function VatStatusNote({
+  status,
+}: {
+  status: {
+    state: "idle" | "checking" | "valid" | "invalid" | "unavailable";
+    name?: string | null;
+  };
+}) {
+  if (status.state === "idle") return null;
+  const map = {
+    checking: { color: "#7e6f67", text: "Checking VAT number…" },
+    valid: {
+      color: "#2e7d32",
+      text: status.name
+        ? `VAT number valid — ${status.name}`
+        : "VAT number valid.",
+    },
+    invalid: {
+      color: "#c0392b",
+      text: "VAT number not valid — VAT will be charged.",
+    },
+    unavailable: {
+      color: "#a06a00",
+      text: "Couldn't verify right now — you can still order; VAT is charged unless the number is verified.",
+    },
+  } as const;
+  const s = map[status.state];
+  return (
+    <div style={{ fontSize: 12, color: s.color, marginTop: -4, lineHeight: 1.4 }}>
+      {s.text}
+    </div>
+  );
+}
+
 function TotalsRow({
   label,
   value,
@@ -923,6 +1203,64 @@ const threeCol: React.CSSProperties = {
   display: "grid",
   gridTemplateColumns: "1fr 1fr 1fr",
   gap: 12,
+};
+
+const toggleRowStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 10,
+  fontSize: 14,
+  fontWeight: 600,
+  color: "#2c2421",
+  cursor: "pointer",
+  lineHeight: 1.4,
+};
+
+const toggleHintStyle: React.CSSProperties = {
+  display: "block",
+  color: "#7e6f67",
+  fontSize: 12,
+  fontWeight: 400,
+  marginTop: 2,
+};
+
+const termsBoxStyle: React.CSSProperties = {
+  marginTop: 14,
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+};
+
+const termsRowStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 8,
+  fontSize: 12.5,
+  color: "#2c2421",
+  lineHeight: 1.45,
+  cursor: "pointer",
+};
+
+const payChoiceStyle: React.CSSProperties = {
+  marginTop: 12,
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+  padding: 14,
+  background: "#F4F1FA",
+  border: "1px solid #d6cdee",
+  borderRadius: 10,
+};
+
+const payChoiceRow: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 10,
+  fontSize: 13.5,
+  fontWeight: 600,
+  color: "#2c2421",
+  lineHeight: 1.4,
+  cursor: "pointer",
 };
 
 /**

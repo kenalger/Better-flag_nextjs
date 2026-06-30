@@ -13,6 +13,14 @@ import {
   sendCustomerInvoiceEmail,
   type InvoiceSnapshotItem,
 } from "@/lib/customer-invoice";
+import { resolveTax, type TaxResult } from "@/lib/tax-resolver";
+import { validateEuVat } from "@/lib/vies";
+import {
+  sendInvoiceEmail,
+  dueDatePlus14,
+  nextProvisionalInvoiceNumber,
+  BETTER_FLAGS_IBAN,
+} from "@/lib/invoice-issue";
 
 type ShippingAddressInput = {
   fullName?: string;
@@ -24,6 +32,30 @@ type ShippingAddressInput = {
 };
 
 const ALLOWED_COUNTRY_CODES = new Set(ALLOWED_COUNTRIES.map((c) => c.code));
+
+// VAT (spec §2) and pay-by-invoice (spec §5) are the checkout's defined
+// behaviour — applied directly, per the spec. (Rate values in eu-vat-rates.ts
+// must be kept correct — spec §2 "if it is wrong, the invoices are legally
+// wrong" — but that's data correctness, not a feature toggle.)
+
+/**
+ * Payment methods offered on orders that contain a custom (production-dispatch)
+ * line. SEPA Direct Debit is intentionally EXCLUDED here (Decision #6): it
+ * settles over days and can charge back, which is unsafe for an order we ship
+ * to production. Apple Pay / Google Pay are surfaced under "card" — they are
+ * NOT separate payment_method_types entries, so they stay available.
+ *
+ * Pure-RTB carts omit payment_method_types entirely → fully automatic /
+ * dashboard-controlled (SEPA included there). Keep this list as the single
+ * source of truth for the custom-order method set — enabling a new method for
+ * custom orders is a one-line change here (and it must also be enabled in the
+ * Stripe Dashboard). See skills/stripe_integration.md §3.1.
+ */
+const CUSTOM_ORDER_PAYMENT_METHODS: NonNullable<
+  NonNullable<
+    Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
+  >["payment_method_types"]
+> = ["card", "ideal", "bancontact", "klarna", "link"];
 
 type RtbClientItem = {
   kind: "rtb";
@@ -116,32 +148,20 @@ type ItemSnapshot =
       imageUrl: string | null;
     };
 
-function summariseCustom(item: CustomClientItem): string {
-  const parts: string[] = [];
-  if (item.selections.model?.name) parts.push(item.selections.model.name);
-  if (item.selections.size?.name) parts.push(item.selections.size.name);
-  if (item.selections.configuration?.name)
-    parts.push(item.selections.configuration.name);
-  if (item.selections.delivery?.name)
-    parts.push(item.selections.delivery.name);
-  if (item.selections.designService?.name)
-    parts.push(item.selections.designService.name);
-  if (item.selections.accessories.length > 0) {
-    parts.push(
-      `Accessories: ${item.selections.accessories
-        .map((a) => `${a.name} ×${a.quantity ?? 1}`)
-        .join(", ")}`,
-    );
-  }
-  // Stripe caps `product_data.description` at 500 chars.
-  return parts.join(" · ").slice(0, 480);
-}
 
 export async function POST(request: Request) {
   let body: {
     items: ClientCartItem[];
     customerEmail?: string;
     shippingAddress?: ShippingAddressInput;
+    // B2B / adaptive checkout (spec §1–§4). vatValidated from the client is
+    // intentionally NOT in this type — the server re-validates via VIES.
+    isBusiness?: boolean;
+    companyName?: string | null;
+    vatNumber?: string | null;
+    billingAddress?: ShippingAddressInput | null;
+    termsAcceptedAt?: string | null;
+    payByInvoice?: boolean;
   };
   try {
     body = (await request.json()) as {
@@ -221,15 +241,14 @@ export async function POST(request: Request) {
   }
 
   // ----- Build Stripe line items + snapshot -----
-  type StripeCreateParams = NonNullable<
-    Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
-  >;
-  type StripeLineItem = NonNullable<StripeCreateParams["line_items"]>[number];
-  const lineItems: StripeLineItem[] = [];
   const itemSnapshot: ItemSnapshot[] = [];
 
   let totalCents = 0;
-  let currency = "EUR";
+  // Base currency is forced to EUR for the whole order (the store sells in EUR
+  // and Stripe requires every line item in a session to share one currency).
+  // Per-row price_currency / cart currency values are ignored on purpose.
+  const currency = "EUR";
+  const lineCurrency = "eur";
   let hasCustom = false;
   // Aggregated shipping weight for the session. Per-line per-piece weight
   // multiplied by quantity. See skills/weightAndShipping.md.
@@ -246,36 +265,13 @@ export async function POST(request: Request) {
     const product = Array.isArray(sku.products) ? sku.products[0] : sku.products;
     const productName = product?.name ?? item.productName;
     const productSlug = product?.slug ?? item.productSlug;
-    const cur = (sku.price_currency ?? "EUR").toLowerCase();
-    currency = (sku.price_currency ?? "EUR").toUpperCase();
     const unitAmount = Math.round(Number(sku.price_value) * 100);
     const qty = Math.max(1, Math.floor(item.quantity));
     totalCents += unitAmount * qty;
 
-    // Catalog SKU + weight authoritative from DB, not client.
-    const catalogSku = sku.sku_code ?? "";
+    // Per-piece weight authoritative from DB, not client.
     const lineWeightGrams = sku.weight_grams ?? 0;
     if (lineWeightGrams > 0) totalWeightGrams += lineWeightGrams * qty;
-
-    lineItems.push({
-      quantity: qty,
-      price_data: {
-        currency: cur,
-        product_data: {
-          name: productName,
-          description: item.skuLabel || sku.name,
-          images: sku.main_image_url ? [sku.main_image_url] : undefined,
-          metadata: {
-            kind: "rtb",
-            sku_id: sku.id,
-            product_slug: productSlug,
-            catalog_sku: catalogSku,
-            weight_grams: String(lineWeightGrams),
-          },
-        },
-        unit_amount: unitAmount,
-      },
-    });
 
     itemSnapshot.push({
       kind: "rtb",
@@ -293,8 +289,6 @@ export async function POST(request: Request) {
   for (const item of customItems) {
     hasCustom = true;
     const qty = Math.max(1, Math.floor(item.quantity));
-    const cur = (item.currency ?? "EUR").toLowerCase();
-    currency = (item.currency ?? "EUR").toUpperCase();
     const unitAmount = Math.round(item.unitPrice * 100);
     if (!Number.isFinite(unitAmount) || unitAmount <= 0) {
       return NextResponse.json(
@@ -304,39 +298,9 @@ export async function POST(request: Request) {
     }
     totalCents += unitAmount * qty;
 
-    // Catalog SKU + per-flag weight come from the cart line (trusted same
-    // way as unitPrice). Per-line aggregate weight = perFlag × qty.
-    const catalogSku = item.catalogSku ?? "";
+    // Per-flag weight from the cart line. Per-line aggregate = perFlag × qty.
     const lineWeightGrams = item.weightGrams ?? 0;
     if (lineWeightGrams > 0) totalWeightGrams += lineWeightGrams * qty;
-
-    lineItems.push({
-      quantity: qty,
-      price_data: {
-        currency: cur,
-        product_data: {
-          name: `${item.flagName} (Custom)`,
-          description: summariseCustom(item),
-          images: item.imageUrl ? [item.imageUrl] : undefined,
-          // Stripe metadata values cap at 500 chars and must be strings.
-          // We store the structural breakdown here so the webhook can
-          // reconstruct the order without re-reading the cart payload.
-          metadata: {
-            kind: "custom",
-            flag_slug: item.flagSlug,
-            model: item.selections.model?.name ?? "",
-            size: item.selections.size?.name ?? "",
-            configuration: item.selections.configuration?.name ?? "",
-            delivery: item.selections.delivery?.name ?? "",
-            design_service: item.selections.designService?.name ?? "",
-            design_url: item.design?.url ?? "",
-            catalog_sku: catalogSku,
-            weight_grams: String(lineWeightGrams),
-          },
-        },
-        unit_amount: unitAmount,
-      },
-    });
 
     itemSnapshot.push({
       kind: "custom",
@@ -377,10 +341,203 @@ export async function POST(request: Request) {
     shippingQuote.kind === "fixed" ? Math.round(shippingQuote.eur * 100) : 0;
   totalCents += shippingCents;
 
+  // ----- B2B fields (spec §1–§4) -----
+  const isBusiness = body.isBusiness === true;
+  const companyName =
+    isBusiness && typeof body.companyName === "string"
+      ? body.companyName.trim() || null
+      : null;
+  const vatNumber =
+    isBusiness && typeof body.vatNumber === "string"
+      ? body.vatNumber.trim() || null
+      : null;
+  const billingCountry =
+    isBusiness && body.billingAddress?.country
+      ? String(body.billingAddress.country).toUpperCase()
+      : "";
+  // VAT is determined by the invoice/billing country for a business with a
+  // separate invoice address, otherwise the delivery country.
+  const vatCountry = billingCountry || countryCode;
+  const termsAcceptedAt =
+    typeof body.termsAcceptedAt === "string" ? body.termsAcceptedAt : null;
+
+  // ----- VAT (step 1.6/2.x) — flag-gated; OFF = exact current ex-VAT behaviour.
+  // Computed server-side via THE tax resolver (never the client). CRITICAL
+  // (spec §9): we re-validate the VAT number against VIES HERE — the client's
+  // vatValidated is never trusted, so a forged flag can't unlock 0% reverse
+  // charge. Prices are ex-VAT, so VAT is added on top of goods + shipping.
+  const vatValidated =
+    isBusiness && vatNumber ? (await validateEuVat(vatNumber)).valid : false;
+  // Typed nullable so the downstream `vat_meta`/VAT-line null-guards stay valid;
+  // it is always computed now (VAT is the spec's behaviour, not a toggle).
+  const vat: TaxResult | null = resolveTax({
+    isBusiness,
+    buyerCountry: vatCountry,
+    vatNumber,
+    vatValidated,
+    subtotalExclVatCents: totalCents,
+  });
+  const vatCents = vat?.vatAmountCents ?? 0;
+  // The amount actually charged / recorded once VAT is on (== totalCents off).
+  const grandTotalCents = totalCents + vatCents;
+
+  // Persist the VAT breakdown as a pseudo-line in the items snapshot (same
+  // pattern as quote_meta / ship_to). Promotes to real columns in step 3.5.
+  if (vat) {
+    itemSnapshot.push({
+      kind: "vat_meta",
+      rateBp: vat.vatRateBp,
+      amountCents: vat.vatAmountCents,
+      note: vat.note,
+      reverseCharge: vat.reverseCharge,
+      exported: vat.exported,
+      outcome: vat.outcome,
+    } as unknown as (typeof itemSnapshot)[number]);
+  }
+
+  // Persist B2B + terms metadata as a pseudo-line (interim store; promotes to
+  // real columns in step 3.5). Captured for every order that is a business
+  // order or has accepted terms — so the terms timestamp (spec §4) is always on
+  // record. vatValidated here is the SERVER-confirmed value, not the client's.
+  if (isBusiness || termsAcceptedAt) {
+    itemSnapshot.push({
+      kind: "checkout_meta",
+      isBusiness,
+      companyName,
+      vatNumber,
+      vatValidated,
+      billingAddress: isBusiness ? body.billingAddress ?? null : null,
+      termsAcceptedAt,
+    } as unknown as (typeof itemSnapshot)[number]);
+  }
+
   const reference = `BF-${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 8)
     .toUpperCase()}`;
+
+  // ----- Pay by invoice (spec §5/§6/§7, Phase 4) — business orders only, behind
+  // its own flag. Creates an `invoiced` order (due +14d), a durable Stripe
+  // Payment Link, issues + emails the invoice PDF, and SKIPS the pay-now Stripe
+  // session entirely. -----
+  const payByInvoice =
+    isBusiness && body.payByInvoice === true && !!termsAcceptedAt;
+  if (payByInvoice) {
+    const now = new Date();
+    const invoiceNumber = await nextProvisionalInvoiceNumber(supabase, now);
+    const due = dueDatePlus14(now);
+
+    // Durable Stripe Payment Link for the grand total (best-effort).
+    let payLink = "";
+    if (process.env.STRIPE_SECRET_KEY) {
+      try {
+        const stripe = getStripe();
+        const price = await stripe.prices.create({
+          currency: lineCurrency,
+          unit_amount: grandTotalCents,
+          product_data: { name: `Invoice ${invoiceNumber}` },
+        });
+        const link = await stripe.paymentLinks.create({
+          line_items: [{ price: price.id, quantity: 1 }],
+          metadata: { reference, invoice_number: invoiceNumber },
+        });
+        // Appending client_reference_id to a Payment Link URL makes Stripe set
+        // it on the resulting Checkout Session, so the webhook can match this
+        // payment back to the invoiced order (4.4).
+        payLink = `${link.url}?client_reference_id=${encodeURIComponent(reference)}`;
+      } catch (err) {
+        console.error(`[invoice] payment link failed for ${reference}:`, err);
+      }
+    }
+
+    // Invoice "TO" block: the separate invoice address if given, else delivery.
+    const invAddr = body.billingAddress ?? addr;
+    const invoiceItems = [
+      ...itemSnapshot,
+      {
+        kind: "ship_to" as const,
+        fullName: companyName ?? invAddr.fullName ?? null,
+        street: invAddr.street ?? null,
+        city: invAddr.city ?? null,
+        state: invAddr.state ?? null,
+        zip: invAddr.zip ?? null,
+        country: (invAddr.country ?? countryCode) || null,
+      },
+    ];
+
+    const { error: insErr } = await supabase.from("stripe_orders").insert({
+      reference,
+      status: "invoiced",
+      financial_status: "invoiced",
+      amount_total_cents: grandTotalCents,
+      currency,
+      items: invoiceItems,
+      customer_email: customerEmail ?? null,
+      customer_name: addr.fullName ?? null,
+      is_business: true,
+      company_name: companyName,
+      vat_number: vatNumber,
+      vat_validated: vatValidated,
+      vat_rate_bp: vat?.vatRateBp ?? null,
+      vat_amount_cents: vat?.vatAmountCents ?? null,
+      billing_address: body.billingAddress ?? null,
+      payment_method: "invoice",
+      terms_accepted_at: termsAcceptedAt,
+      invoice_number: invoiceNumber,
+      due_at: due.iso,
+    });
+    if (insErr) {
+      return NextResponse.json(
+        { error: `Could not create invoice: ${insErr.message}` },
+        { status: 500 },
+      );
+    }
+
+    if (customerEmail) {
+      await sendInvoiceEmail({
+        order: {
+          reference,
+          quoteNumber: invoiceNumber,
+          items: invoiceItems,
+          currency,
+          customer_name: addr.fullName ?? null,
+          customer_email: customerEmail,
+          amount_total_cents: grandTotalCents,
+          created_at: now.toISOString(),
+        },
+        customerEmail,
+        customerName: addr.fullName ?? null,
+        invoiceNumber,
+        amountTotal: grandTotalCents / 100,
+        currency,
+        paymentState: {
+          kind: "due",
+          dueDate: due.label,
+          payLink,
+          iban: BETTER_FLAGS_IBAN,
+        },
+      });
+    }
+
+    return NextResponse.json({
+      url: `/order/invoiced?ref=${reference}`,
+      reference,
+    });
+  }
+
+  // Persist the delivery address as a `ship_to` pseudo-line so the webhook can
+  // build the receipt / Job Order / Intervlag dispatch FROM THE DB. With the
+  // Payment Element we use a PaymentIntent, which (unlike a Checkout Session)
+  // does not carry the shipping address back on the webhook event.
+  itemSnapshot.push({
+    kind: "ship_to" as const,
+    fullName: addr.fullName ?? null,
+    street: addr.street ?? null,
+    city: addr.city ?? null,
+    state: addr.state ?? null,
+    zip: addr.zip ?? null,
+    country: countryCode || null,
+  } as unknown as (typeof itemSnapshot)[number]);
 
   // ----- Stripe-less DEV fallback -------------------------------------------
   // When STRIPE_SECRET_KEY is unset we can't create a Checkout session. To let
@@ -393,11 +550,20 @@ export async function POST(request: Request) {
     const { error: insertErr } = await supabase.from("stripe_orders").insert({
       reference,
       status: "paid",
-      amount_total_cents: totalCents,
+      amount_total_cents: grandTotalCents,
       currency,
       items: itemSnapshot,
       customer_email: customerEmail ?? null,
       customer_name: addr.fullName ?? null,
+      is_business: isBusiness,
+      company_name: companyName,
+      vat_number: vatNumber,
+      vat_validated: vatValidated,
+      vat_rate_bp: vat?.vatRateBp ?? null,
+      vat_amount_cents: vat?.vatAmountCents ?? null,
+      billing_address: body.billingAddress ?? null,
+      payment_method: "stripe",
+      terms_accepted_at: termsAcceptedAt,
     });
     if (insertErr) {
       return NextResponse.json(
@@ -460,7 +626,7 @@ export async function POST(request: Request) {
         shipTo,
         items: itemSnapshot as unknown as InvoiceSnapshotItem[],
         currency,
-        totalCents,
+        totalCents: grandTotalCents,
         shippingCents,
         shippingKind: shippingQuote.kind,
         zone,
@@ -487,13 +653,26 @@ export async function POST(request: Request) {
   }
 
   // Pre-insert the order so the webhook can match by `client_reference_id`
-  // and update its status when payment completes.
+  // and update its status when payment completes. B2B/VAT context is promoted
+  // to real columns (migration 0005) so the webhook can read `is_business`
+  // directly rather than digging through the items pseudo-lines.
   const { error: insertErr } = await supabase.from("stripe_orders").insert({
     reference,
     status: "pending",
-    amount_total_cents: totalCents,
+    amount_total_cents: grandTotalCents,
     currency,
     items: itemSnapshot,
+    customer_email: customerEmail ?? null,
+    customer_name: addr.fullName ?? null,
+    is_business: isBusiness,
+    company_name: companyName,
+    vat_number: vatNumber,
+    vat_validated: vatValidated,
+    vat_rate_bp: vat?.vatRateBp ?? null,
+    vat_amount_cents: vat?.vatAmountCents ?? null,
+    billing_address: body.billingAddress ?? null,
+    payment_method: "stripe",
+    terms_accepted_at: termsAcceptedAt,
   });
   if (insertErr) {
     return NextResponse.json(
@@ -502,91 +681,43 @@ export async function POST(request: Request) {
     );
   }
 
-  const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    new URL(request.url).origin;
-
-  let session;
+  // ----- Stripe Payment Element (spec §5): create a PaymentIntent and return
+  // its client secret. The embedded Payment Element on /checkout confirms it on
+  // the page (one integration; wallets/iDEAL appear automatically per device +
+  // region). The grand total already includes shipping + VAT, so the intent is a
+  // single amount. -----
+  let intent: Stripe.PaymentIntent;
   try {
     const stripe = getStripe();
-
-    // Create a Stripe Customer with the shipping address pre-filled so the
-    // hosted page can SKIP shipping_address_collection entirely (Decision
-    // #2: /checkout form is the single source of truth). Stripe will show
-    // the pre-filled address on the payment page; the user does not edit
-    // it there.
-    const customer = await stripe.customers.create({
-      email: customerEmail,
-      name: addr.fullName,
-      shipping: {
-        name: addr.fullName!,
-        address: {
-          line1: addr.street!,
-          city: addr.city!,
-          state: addr.state || undefined,
-          postal_code: addr.zip!,
-          country: countryCode,
-        },
-      },
-      metadata: { reference },
-    });
-
-    // Build the shipping_options entry. Carrier-rate cells (Decision #3)
-    // ship at €0 with a transparent label; the difference is settled out
-    // of band. Fixed-rate cells charge the matrix value verbatim.
-    const shippingDisplayName =
-      shippingQuote.kind === "fixed"
-        ? `Shipping (Zone ${zone})`
-        : `Carrier rate (Zone ${zone}) — billed after order`;
-    const shippingOption: NonNullable<
-      Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
-    >["shipping_options"] = [
-      {
-        shipping_rate_data: {
-          type: "fixed_amount",
-          display_name: shippingDisplayName,
-          fixed_amount: {
-            amount: shippingCents,
-            currency: currency.toLowerCase(),
-          },
-        },
-      },
-    ];
-
-    session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      line_items: lineItems,
-      client_reference_id: reference,
-      customer: customer.id,
-      // shipping_address_collection intentionally OMITTED — see Decision #2.
-      shipping_options: shippingOption,
-      phone_number_collection: { enabled: true },
-      automatic_tax: { enabled: false },
-      success_url: `${siteUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${siteUrl}/order/cancelled?ref=${reference}`,
+    intent = await stripe.paymentIntents.create({
+      amount: grandTotalCents,
+      currency: lineCurrency,
+      // Custom (production-dispatch) carts get an explicit method list that
+      // omits SEPA (settles over days, can charge back). Pure-RTB carts use
+      // automatic payment methods (cards/wallets/iDEAL per device + region).
+      ...(hasCustom
+        ? { payment_method_types: CUSTOM_ORDER_PAYMENT_METHODS }
+        : { automatic_payment_methods: { enabled: true } }),
+      ...(customerEmail ? { receipt_email: customerEmail } : {}),
       metadata: {
         reference,
-        // Lets the webhook fast-path skip the items lookup for pure-RTB
-        // orders without re-reading the row.
         has_custom: hasCustom ? "1" : "0",
-        // Aggregate shipping weight (Σ perFlag × qty across all lines).
-        // Stripe stores metadata as strings. Consumers parseInt() as
-        // needed. See skills/weightAndShipping.md.
         total_weight_grams: String(totalWeightGrams),
         shipping_zone: String(zone),
         shipping_kind: shippingQuote.kind,
         shipping_eur: String(
           shippingQuote.kind === "fixed" ? shippingQuote.eur : 0,
         ),
+        vat_cents: String(vatCents),
+        vat_rate_bp: String(vat?.vatRateBp ?? 0),
+        vat_outcome: vat?.outcome ?? "none",
       },
     });
   } catch (err) {
     return NextResponse.json(
       {
         error:
-          err instanceof Error
-            ? err.message
-            : "Could not create Stripe Checkout session.",
+          err instanceof Error ? err.message : "Could not start the payment.",
       },
       { status: 500 },
     );
@@ -594,15 +725,15 @@ export async function POST(request: Request) {
 
   await supabase
     .from("stripe_orders")
-    .update({ stripe_session_id: session.id })
+    .update({ stripe_payment_intent_id: intent.id })
     .eq("reference", reference);
 
-  if (!session.url) {
+  if (!intent.client_secret) {
     return NextResponse.json(
-      { error: "Stripe did not return a checkout URL." },
+      { error: "Stripe did not return a client secret." },
       { status: 500 },
     );
   }
 
-  return NextResponse.json({ url: session.url, reference });
+  return NextResponse.json({ clientSecret: intent.client_secret, reference });
 }

@@ -44,9 +44,10 @@ const WHITE = rgb(1, 1, 1);
 const INK = rgb(0.173, 0.141, 0.129); // #2c2421
 const MUTED = rgb(0.357, 0.314, 0.29); // #5b504a
 const RULE = rgb(0.906, 0.886, 0.855); // #e7e2da
-const LAVENDER = rgb(0.812, 0.8, 0.961); // #cfccf5 (sku chip / weight / qty)
-const LAVENDER_2 = rgb(0.839, 0.831, 0.953); // #d6d4f3 (detail text)
-const LABEL_WHITE = rgb(0.906, 0.89, 0.89); // #e7e3e3 (summary labels)
+// One legible lavender for all secondary text on the purple panel — replaces
+// the three near-identical muddy tints the panel used to mix (matches the email
+// invoice's ON_PURPLE #dcdbf8).
+const LAVENDER = rgb(0.863, 0.859, 0.973); // #dcdbf8
 
 type Ctx = {
   doc: PDFDocument;
@@ -271,7 +272,7 @@ export async function renderCustomerInvoicePdf(
     y: hTop - 29,
     size: 13,
     font,
-    color: LAVENDER_2,
+    color: LAVENDER,
   });
   ctx.page.drawText("ORDER CONFIRMATION & INVOICE", {
     x: MARGIN + 20,
@@ -381,7 +382,7 @@ export async function renderCustomerInvoicePdf(
     y: y - 13,
     size: 10,
     font,
-    color: LAVENDER_2,
+    color: LAVENDER,
   });
   y -= 26;
 
@@ -449,7 +450,7 @@ export async function renderCustomerInvoicePdf(
     // Details
     for (const d of l.details) {
       for (const ln of wrapLines(font, d, 9, colW)) {
-        ctx.page.drawText(ln, { x: tx, y: ty - 9, size: 9, font, color: LAVENDER_2 });
+        ctx.page.drawText(ln, { x: tx, y: ty - 9, size: 9, font, color: LAVENDER });
         ty -= 12;
       }
     }
@@ -461,7 +462,7 @@ export async function renderCustomerInvoicePdf(
       y: rowTop - 10,
       size: 9,
       font,
-      color: LAVENDER_2,
+      color: LAVENDER,
     });
     const priceLabel = eur(l.lineTotal, currency);
     ctx.page.drawText(priceLabel, {
@@ -492,7 +493,7 @@ export async function renderCustomerInvoicePdf(
       y: y - size,
       size,
       font: strong ? bold : font,
-      color: strong ? WHITE : LABEL_WHITE,
+      color: strong ? WHITE : LAVENDER,
     });
     ctx.page.drawText(value, {
       x: rightEdge - (strong ? bold : font).widthOfTextAtSize(value, size),
@@ -515,11 +516,13 @@ export async function renderCustomerInvoicePdf(
   });
   y -= 6;
   sumRow("Total", eur(input.total, currency), true);
-  ctx.page.drawText("excl. VAT", { x: rightEdge - font.widthOfTextAtSize("excl. VAT", 9), y: y - 9, size: 9, font, color: LAVENDER_2 });
+  ctx.page.drawText("excl. VAT", { x: rightEdge - font.widthOfTextAtSize("excl. VAT", 9), y: y - 9, size: 9, font, color: LAVENDER });
   y -= 22;
 
   // ----- 1% donation line (centered) -----
-  const donation = `1% donation to planet earth "${eur(input.total * 0.01, currency)}"`;
+  const donation = winAnsi(
+    `We donate 1% of every order — ${eur(input.total * 0.01, currency)} — to the planet.`,
+  );
   ctx.page.drawText(donation, {
     x: leftX + (innerW - oblique.widthOfTextAtSize(donation, 11)) / 2,
     y: y - 11,
@@ -530,17 +533,21 @@ export async function renderCustomerInvoicePdf(
 
   ctx.y = panelTop - panelH;
 
-  // ----- Receipt zig-zag bottom edge (white teeth biting up into purple) -----
-  const tooth = 14;
-  const depth = 9;
-  const teeth = Math.floor(CONTENT_W / tooth);
+  // ----- Receipt torn-ticket bottom edge -----
+  // White teeth bite UP into the purple panel's bottom strip, leaving purple
+  // teeth pointing down — echoing the on-site /checkout panel's clip-path.
+  // Geometry matches the site exactly: 22 teeth across the panel, 10px depth.
+  const ZIGZAG_TEETH = 22;
+  const ZIGZAG_DEPTH = 10;
+  const toothW = CONTENT_W / ZIGZAG_TEETH;
   let zig = "";
-  for (let i = 0; i < teeth; i++) {
-    const x0 = i * tooth;
-    zig += `M ${x0} 0 L ${x0 + tooth / 2} ${-depth} L ${x0 + tooth} 0 Z `;
+  for (let i = 0; i < ZIGZAG_TEETH; i++) {
+    const x0 = i * toothW;
+    // SVG y grows downward from ctx.y, so -depth lifts the apex UP into the panel.
+    zig += `M ${x0} 0 L ${x0 + toothW / 2} ${-ZIGZAG_DEPTH} L ${x0 + toothW} 0 Z `;
   }
   ctx.page.drawSvgPath(zig, { x: MARGIN, y: ctx.y, color: WHITE, borderWidth: 0 });
-  ctx.y -= 20;
+  ctx.y -= 26;
 
   // ----- Footer -----
   ensure(ctx, 40);

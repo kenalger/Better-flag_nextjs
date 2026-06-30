@@ -5,6 +5,8 @@ import {
   type InvoiceLine,
 } from "./email-templates";
 import { renderCustomerInvoicePdf } from "./customer-invoice-pdf";
+import { buildInvoicePdf, type QuotationOrder } from "./quotation";
+import type { PaymentState } from "./quotation-pdf";
 import { buildCatalogSku } from "./catalog-sku";
 import {
   toShape,
@@ -185,6 +187,12 @@ export async function sendCustomerInvoiceEmail(args: {
   zone: ShippingZone | number;
   totalWeightGrams: number;
   siteUrl: string;
+  /** Shipment tracking (spec §6) — renders a "Track shipment" block when set. */
+  trackingUrl?: string | null;
+  trackingCarrier?: string | null;
+  /** Business orders (spec §7): when set, attach the Moneybird INVOICE PDF in
+   *  this payment state INSTEAD of the purple receipt PDF. */
+  invoice?: { number: string; paymentState: PaymentState } | null;
 }) {
   if (!args.customerEmail) {
     console.warn(
@@ -237,22 +245,50 @@ export async function sendCustomerInvoiceEmail(args: {
     shippingValue,
     total,
     logoUrl,
+    trackingUrl: args.trackingUrl ?? null,
+    trackingCarrier: args.trackingCarrier ?? null,
   };
 
   const { subject, html } = renderCustomerInvoice(input);
 
-  // Attach a PDF rendering of the same purple Order Summary card. Best-effort:
-  // a generation failure logs but never blocks the (HTML) invoice send.
+  // Attachment (best-effort — a failure logs but never blocks the HTML send):
+  //  - Business order (spec §7) → the Moneybird INVOICE PDF in the given payment
+  //    state (e.g. PAID), so it reads as a proper accounting document.
+  //  - Otherwise → the purple Order Summary receipt PDF, as before.
   let attachments: EmailAttachment[] | undefined;
   try {
-    const pdfBytes = await renderCustomerInvoicePdf(input);
-    attachments = [
-      {
-        filename: `Invoice-${args.reference}.pdf`,
-        content: Buffer.from(pdfBytes).toString("base64"),
-        type: "application/pdf",
-      },
-    ];
+    if (args.invoice) {
+      const order: QuotationOrder = {
+        reference: args.reference,
+        quoteNumber: args.invoice.number,
+        items: args.items,
+        currency: args.currency,
+        customer_name: args.customerName ?? null,
+        customer_email: args.customerEmail ?? null,
+        amount_total_cents: args.totalCents,
+        created_at: new Date().toISOString(),
+      };
+      const pdfBytes = await buildInvoicePdf(order, {
+        invoiceNumber: args.invoice.number,
+        paymentState: args.invoice.paymentState,
+      });
+      attachments = [
+        {
+          filename: `Invoice-${args.invoice.number}.pdf`,
+          content: Buffer.from(pdfBytes).toString("base64"),
+          type: "application/pdf",
+        },
+      ];
+    } else {
+      const pdfBytes = await renderCustomerInvoicePdf(input);
+      attachments = [
+        {
+          filename: `Invoice-${args.reference}.pdf`,
+          content: Buffer.from(pdfBytes).toString("base64"),
+          type: "application/pdf",
+        },
+      ];
+    }
   } catch (err) {
     console.error(
       `[invoice] PDF generation failed for ${args.reference} — sending without attachment:`,

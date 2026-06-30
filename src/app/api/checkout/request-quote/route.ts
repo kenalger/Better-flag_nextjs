@@ -136,15 +136,17 @@ export async function POST(request: Request) {
   // Counts the quote requests already recorded this year and adds one. Low
   // volume + offline flow, so a simple count is fine (no DB sequence needed);
   // a count failure just falls back to a timestamp-based suffix.
+  // Quote number carries a "Q-" prefix (spec §6). On acceptance the SAME core
+  // converts to "INV-…" (corresponding/linked numbers) — see /api/quote/[ref]/accept.
   const year = new Date().getFullYear();
-  let quoteNumber = `${year}-${String(Date.now() % 10000).padStart(4, "0")}`;
+  let quoteNumber = `Q-${year}-${String(Date.now() % 10000).padStart(4, "0")}`;
   try {
     const { count } = await supabase
       .from("stripe_orders")
       .select("reference", { count: "exact", head: true })
       .eq("status", "awaiting_shipping_quote")
       .gte("created_at", `${year}-01-01T00:00:00.000Z`);
-    quoteNumber = `${year}-${String((count ?? 0) + 1).padStart(4, "0")}`;
+    quoteNumber = `Q-${year}-${String((count ?? 0) + 1).padStart(4, "0")}`;
   } catch (err) {
     console.error(`[request-quote] quote-number count failed for ${reference}:`, err);
   }

@@ -402,6 +402,21 @@ export type Database = {
           stripe_payment_intent_id: string | null;
           stripe_session_id: string | null;
           updated_at: string;
+          // B2B / VAT / invoice (migration 0005)
+          is_business: boolean;
+          company_name: string | null;
+          vat_number: string | null;
+          vat_validated: boolean | null;
+          vat_rate_bp: number | null;
+          vat_amount_cents: number | null;
+          billing_address: Json | null;
+          payment_method: string | null;
+          financial_status: string | null;
+          terms_accepted_at: string | null;
+          invoice_number: string | null;
+          due_at: string | null;
+          paid_at: string | null;
+          invoice_pdf_url: string | null;
         };
         Insert: {
           amount_total_cents: number;
@@ -416,6 +431,21 @@ export type Database = {
           stripe_payment_intent_id?: string | null;
           stripe_session_id?: string | null;
           updated_at?: string;
+          // B2B / VAT / invoice (migration 0005)
+          is_business?: boolean;
+          company_name?: string | null;
+          vat_number?: string | null;
+          vat_validated?: boolean | null;
+          vat_rate_bp?: number | null;
+          vat_amount_cents?: number | null;
+          billing_address?: Json | null;
+          payment_method?: string | null;
+          financial_status?: string | null;
+          terms_accepted_at?: string | null;
+          invoice_number?: string | null;
+          due_at?: string | null;
+          paid_at?: string | null;
+          invoice_pdf_url?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["stripe_orders"]["Insert"]>;
         Relationships: [];

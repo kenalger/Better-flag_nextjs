@@ -1,0 +1,129 @@
+
+> better-flags@0.1.0 dev
+> next dev
+
+▲ Next.js 16.2.3 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.39:3000
+- Environments: .env.local, .env
+✓ Ready in 871ms
+⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of C:\Users\Ken\package-lock.json as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles: 
+   * C:\Users\Ken\Documents\My Projects\Better-flag\package-lock.json
+
+
+○ Compiling /checkout ...
+ GET /checkout 200 in 6.7s (next.js: 5.1s, application-code: 1659ms)
+ GET / 200 in 6.2s (next.js: 3.1s, application-code: 3.1s)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 844ms (next.js: 12ms, application-code: 832ms)
+ GET /about 200 in 2.1s (next.js: 962ms, application-code: 1157ms)
+ GET /ready-to-buy 200 in 2.3s (next.js: 907ms, application-code: 1381ms)
+ GET /custom-flags 200 in 2.2s (next.js: 817ms, application-code: 1386ms)
+ GET /custom-flags 200 in 599ms (next.js: 9ms, application-code: 590ms)
+ GET /custom-flags/beach-flags 200 in 5.0s (next.js: 2.8s, generate-params: 1467ms, application-code: 2.2s)
+ GET /custom-flags 200 in 883ms (next.js: 17ms, application-code: 866ms)
+ GET /custom-flags/vertical-banner 200 in 1213ms (next.js: 26ms, generate-params: 15ms, application-code: 1187ms)
+ GET /custom-flags 200 in 597ms (next.js: 8ms, application-code: 589ms)
+ GET /custom-flags/mast-flags 200 in 1164ms (next.js: 24ms, generate-params: 17ms, application-code: 1140ms)
+ GET /custom-flags 200 in 506ms (next.js: 6ms, application-code: 501ms)
+ GET /custom-flags/beach-flags 200 in 1212ms (next.js: 22ms, generate-params: 16ms, application-code: 1190ms)
+ GET /custom-flags/beach-flags 200 in 5.5s (next.js: 39ms, generate-params: 28ms, application-code: 5.4s)
+ GET /custom-flags/beach-flags 200 in 2.1s (next.js: 24ms, generate-params: 13ms, application-code: 2.1s)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET /custom-flags/beach-flags 200 in 501ms (next.js: 163ms, generate-params: 5ms, application-code: 338ms)
+ GET /custom-flags/beach-flags 200 in 128ms (next.js: 2ms, generate-params: 21µs, application-code: 125ms)
+ GET /custom-flags/beach-flags 200 in 393ms (next.js: 115ms, generate-params: 6ms, application-code: 278ms)
+ GET /custom-flags/beach-flags 200 in 101ms (next.js: 3ms, generate-params: 24µs, application-code: 98ms)
+✓ Compiled in 62ms
+ GET /custom-flags/beach-flags 200 in 2.1s (next.js: 7ms, generate-params: 5ms, application-code: 2.1s)
+ GET /custom-flags/mast-flags 200 in 929ms (next.js: 7ms, generate-params: 5ms, application-code: 922ms)
+✓ Compiled in 63ms
+ GET /custom-flags/beach-flags 200 in 959ms (next.js: 290ms, generate-params: 12ms, application-code: 669ms)
+ GET /custom-flags/beach-flags 200 in 273ms (next.js: 3ms, generate-params: 32µs, application-code: 270ms)
+✓ Compiled in 92ms
+ GET /custom-flags/beach-flags 200 in 999ms (next.js: 276ms, generate-params: 10ms, application-code: 723ms)
+ GET /custom-flags/beach-flags 200 in 303ms (next.js: 8ms, generate-params: 118µs, application-code: 295ms)
+✓ Compiled in 33ms
+ GET /custom-flags/beach-flags 200 in 1819ms (next.js: 13ms, generate-params: 8ms, application-code: 1807ms)
+✓ Compiled in 37ms
+✓ Compiled in 35ms
+✓ Compiled in 47ms
+ GET /custom-flags/beach-flags 200 in 2.1s (next.js: 21ms, generate-params: 14ms, application-code: 2.1s)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+✓ Compiled in 122ms
+ GET /custom-flags/beach-flags 200 in 1216ms (next.js: 258ms, generate-params: 13ms, application-code: 957ms)
+ GET /custom-flags/beach-flags 200 in 492ms (next.js: 8ms, generate-params: 66µs, application-code: 484ms)
+ GET /custom-flags/beach-flags 200 in 501ms (next.js: 168ms, generate-params: 5ms, application-code: 333ms)
+ GET /custom-flags/beach-flags 200 in 142ms (next.js: 3ms, generate-params: 21µs, application-code: 139ms)
+✓ Compiled in 28ms
+ GET /custom-flags/beach-flags 200 in 2.9s (next.js: 10ms, generate-params: 5ms, application-code: 2.9s)
+ GET /custom-flags/mast-flags 200 in 760ms (next.js: 9ms, generate-params: 7ms, application-code: 751ms)
+ GET /custom-flags/beach-flags 200 in 2.6s (next.js: 31ms, generate-params: 17ms, application-code: 2.5s)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET /checkout 200 in 219ms (next.js: 51ms, application-code: 168ms)
+[checkout:dev] STRIPE_SECRET_KEY unset — order BF-1781874856862-WMCQMV marked paid WITHOUT payment. Test mode only. Job Order email: { ok: true, id: 'JgWEucbXR5ah8chaVjApyQ' }
+ POST /api/checkout 200 in 5.7s (next.js: 3.8s, application-code: 1872ms)
+ GET /order/success?ref=BF-1781874856862-WMCQMV 200 in 1932ms (next.js: 1634ms, application-code: 298ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET /order/success?ref=BF-1781874856862-WMCQMV 200 in 397ms (next.js: 206ms, application-code: 190ms)
+ GET /ready-to-buy 200 in 1199ms (next.js: 165ms, application-code: 1034ms)
+ GET /ready-to-buy 200 in 1337ms (next.js: 449ms, application-code: 888ms)
+ GET /ready-to-buy 200 in 412ms (next.js: 8ms, application-code: 404ms)
+ GET /ready-to-buy 200 in 252ms (next.js: 8ms, application-code: 244ms)
+ GET /custom-flags 200 in 907ms (next.js: 95ms, application-code: 813ms)
+ GET /custom-flags/beach-flags 200 in 2.5s (next.js: 132ms, generate-params: 18ms, application-code: 2.4s)
+ GET /checkout 200 in 182ms (next.js: 49ms, application-code: 133ms)
+[checkout:dev] STRIPE_SECRET_KEY unset — order BF-1781875488012-NLKCL9 marked paid WITHOUT payment. Test mode only. Job Order email: { ok: true, id: 'gEd8jnZgRIys_nqPCJ3syQ' }
+ POST /api/checkout 200 in 1946ms (next.js: 256ms, application-code: 1690ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 648ms (next.js: 49ms, application-code: 599ms)
+[browser] Uncaught TypeError: s is not a function
+    at 43949 (http://localhost:3000/js/webflow.js:13:644087)
+    at n (http://localhost:3000/js/webflow.js:497:1229354)
+    at 9461 (http://localhost:3000/js/webflow.js:13:638271)
+    at n (http://localhost:3000/js/webflow.js:497:1229354)
+    at <unknown> (http://localhost:3000/js/webflow.js:497:1230212)
+    at <unknown> (http://localhost:3000/js/webflow.js:497:1230364)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 762ms (next.js: 322ms, application-code: 441ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 209ms (next.js: 8ms, application-code: 201ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 104ms (next.js: 11ms, application-code: 93ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 607ms (next.js: 341ms, application-code: 266ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 590ms (next.js: 324ms, application-code: 266ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 628ms (next.js: 319ms, application-code: 309ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 492ms (next.js: 301ms, application-code: 191ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 482ms (next.js: 292ms, application-code: 190ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 1569ms (next.js: 584ms, application-code: 985ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 575ms (next.js: 347ms, application-code: 227ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 575ms (next.js: 328ms, application-code: 247ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 586ms (next.js: 334ms, application-code: 253ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 602ms (next.js: 349ms, application-code: 253ms)
+ GET /order/success?ref=BF-1781875488012-NLKCL9 200 in 698ms (next.js: 16ms, application-code: 683ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET /ready-to-buy 200 in 985ms (next.js: 86ms, application-code: 899ms)
+ GET /custom-flags 200 in 548ms (next.js: 63ms, application-code: 485ms)
+ GET /custom-flags/beach-flags 200 in 1743ms (next.js: 75ms, generate-params: 16ms, application-code: 1668ms)
+ GET /checkout 200 in 147ms (next.js: 43ms, application-code: 104ms)
+[checkout:dev] STRIPE_SECRET_KEY unset — order BF-1781875984587-EMTN0G marked paid WITHOUT payment. Test mode only. Job Order email: { ok: true, id: 'oMXuP9rIQEiaoTnBlWiqww' }
+ POST /api/checkout 200 in 5.7s (next.js: 247ms, application-code: 5.5s)
+ GET /order/success?ref=BF-1781875984587-EMTN0G 200 in 217ms (next.js: 6ms, application-code: 211ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 1360ms (next.js: 79ms, application-code: 1282ms)
+ GET /custom-flags 200 in 898ms (next.js: 6ms, application-code: 891ms)
+ GET /custom-flags/beach-flags 200 in 1688ms (next.js: 20ms, generate-params: 13ms, application-code: 1669ms)
+ GET /checkout 200 in 65ms (next.js: 6ms, application-code: 59ms)
+ GET / 200 in 1067ms (next.js: 30ms, application-code: 1038ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 4.0s (next.js: 40ms, application-code: 3.9s)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 1285ms (next.js: 8ms, application-code: 1277ms)
+✓ Compiled in 121ms
+ GET / 200 in 1265ms (next.js: 16ms, application-code: 1249ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 1356ms (next.js: 37ms, application-code: 1319ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+ GET / 200 in 1355ms (next.js: 39ms, application-code: 1316ms)
+[browser] Oops! This page has improperly configured forms. Please contact your website administrator to fix this issue. (http://localhost:3000/js/webflow.js:329:9646)
+[?25h

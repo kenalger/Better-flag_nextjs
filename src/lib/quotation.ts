@@ -1,4 +1,10 @@
-import { renderQuotationPdf, type QuotationInput, type QuotationLine } from "./quotation-pdf";
+import {
+  renderQuotationPdf,
+  type QuotationInput,
+  type QuotationLine,
+  type PaymentState,
+} from "./quotation-pdf";
+import { vatLabelFromBp } from "./tax-resolver";
 
 /**
  * Build the customer Quotation PDF from a stripe_orders row. The data is taken
@@ -52,6 +58,10 @@ type OrderItem = {
   country?: string | null;
   // quote_meta pseudo-line
   quoteNumber?: string | null;
+  // vat_meta pseudo-line (step 1.6) — server-computed VAT for the order.
+  rateBp?: number;
+  amountCents?: number;
+  note?: string;
 };
 
 export type QuotationOrder = {
@@ -116,6 +126,16 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
 
   const currency = order.currency ?? "EUR";
 
+  // VAT context (step 1.6/3.3): the server persists a `vat_meta` pseudo-line on
+  // orders that went through the VAT-enabled checkout. When present, every line
+  // shows the charged rate and the totals area breaks out Subtotal / VAT / Total
+  // (incl. the reverse-charge / export note). Absent → "0,00%" + ex-VAT total,
+  // exactly as before (e.g. request-quote orders, or VAT disabled).
+  const vatMeta = items.find((i) => i.kind === "vat_meta");
+  const vatLabelForLines = vatMeta
+    ? vatLabelFromBp(vatMeta.rateBp ?? 0)
+    : VAT_LABEL;
+
   const lines: QuotationLine[] = products.map((i) => {
     const unit = Number(i.unitPrice) || 0;
     const qty = Number(i.quantity) || 0;
@@ -124,7 +144,7 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
       description: describeProduct(i),
       unitPrice: unit,
       lineTotal: Math.round(unit * qty * 100) / 100,
-      vatLabel: VAT_LABEL,
+      vatLabel: vatLabelForLines,
     };
   });
 
@@ -136,7 +156,7 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
       description: `Shipping costs:${country}`.trim(),
       unitPrice: cents / 100,
       lineTotal: cents / 100,
-      vatLabel: VAT_LABEL,
+      vatLabel: vatLabelForLines,
     });
   }
 
@@ -171,10 +191,59 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
     currency,
     comments: QUOTE_COMMENTS,
     paymentDetails: QUOTE_PAYMENT_DETAILS,
+    vat: vatMeta
+      ? {
+          rateBp: vatMeta.rateBp ?? 0,
+          amountCents: vatMeta.amountCents ?? 0,
+          note: vatMeta.note ?? "",
+        }
+      : null,
   };
 }
 
 /** Render the Quotation PDF bytes for an order. */
 export async function buildQuotationPdf(order: QuotationOrder): Promise<Uint8Array> {
   return renderQuotationPdf(buildQuotationInput(order));
+}
+
+/**
+ * Display-only conversion of a quote number to its invoice number — the same
+ * numeric core, prefix swapped (spec §6: Q-2041 → INV-2041).
+ *
+ * ⚠️ D3 (numbering legality): NL tax law generally wants invoice numbers to be
+ * sequential + gapless. This helper only changes the *displayed* string; it does
+ * NOT manage a ledger or guarantee gapless sequencing. The authoritative invoice
+ * number must come from whatever numbering policy the owner/accountant locks —
+ * pass it explicitly via `buildInvoiceInput({ invoiceNumber })` once decided.
+ */
+export function toInvoiceNumber(quoteNumber: string): string {
+  if (/^Q-/i.test(quoteNumber)) return quoteNumber.replace(/^Q-/i, "INV-");
+  return `INV-${quoteNumber}`;
+}
+
+/**
+ * Build the INVOICE variant of the document — identical to the quote (same
+ * lines/prices/VAT/layout) but titled INVOICE, with an invoice number and a
+ * payment-status block (spec §6/§7). VAT lines are unchanged here: real VAT
+ * arrives with the tax resolver (D9); this builder does not fabricate it.
+ */
+export function buildInvoiceInput(
+  order: QuotationOrder,
+  opts: { invoiceNumber?: string; paymentState?: PaymentState } = {},
+): QuotationInput {
+  const base = buildQuotationInput(order);
+  return {
+    ...base,
+    docType: "invoice",
+    quoteNumber: opts.invoiceNumber ?? toInvoiceNumber(base.quoteNumber),
+    paymentState: opts.paymentState ?? { kind: "proposal" },
+  };
+}
+
+/** Render the Invoice PDF bytes for an order (same design as the quote). */
+export async function buildInvoicePdf(
+  order: QuotationOrder,
+  opts: { invoiceNumber?: string; paymentState?: PaymentState } = {},
+): Promise<Uint8Array> {
+  return renderQuotationPdf(buildInvoiceInput(order, opts));
 }

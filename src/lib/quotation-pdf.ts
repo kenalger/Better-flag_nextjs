@@ -10,6 +10,7 @@ import {
   QUOTATION_LOGO_W,
   QUOTATION_LOGO_H,
 } from "./quotation-logo";
+import { vatLabelFromBp } from "./tax-resolver";
 
 /**
  * Render the customer Quotation as a real PDF (A4) with pdf-lib — pure JS, no
@@ -50,6 +51,11 @@ const FOOTER_FG = rgb(0.74, 0.78, 0.84);
 const BAND_ORANGE = rgb(0.855, 0.31, 0.188); // #da4f30
 const BAND_GOLD = rgb(0.945, 0.647, 0.004); // #f1a501
 const BAND_INDIGO = rgb(0.2, 0.212, 0.482); // #33367b
+// Payment-status block (spec §7) — paid = green, amount-due = amber.
+const GREEN = rgb(0.18, 0.49, 0.2); // #2e7d32
+const GREEN_BG = rgb(0.898, 0.957, 0.906); // #e5f4e7
+const AMBER = rgb(0.55, 0.33, 0.0); // #8c5400
+const AMBER_BG = rgb(0.996, 0.953, 0.886); // #fef3e2
 
 export type QuotationLine = {
   quantity: number;
@@ -63,12 +69,31 @@ export type QuotationLine = {
   vatLabel: string;
 };
 
+/**
+ * A quote and an invoice are the SAME document (spec §6) — same lines, prices,
+ * VAT, layout. Only the title, the DOCUMENT label, the number, and the payment
+ * status block differ. `docType` selects which face we render.
+ */
+export type DocType = "quote" | "invoice";
+
+/**
+ * Payment status block (spec §7). A "paid" doc must never look unpaid.
+ * - proposal: a quote (no status block).
+ * - due:      an issued invoice, unpaid, due by `dueDate` (+ pay link / IBAN).
+ * - paid:     paid online or paid later — shows PAID, EUR 0 due.
+ */
+export type PaymentState =
+  | { kind: "proposal" }
+  | { kind: "due"; dueDate: string; payLink?: string | null; iban?: string | null }
+  | { kind: "paid"; paidOn: string; method: string };
+
 export type QuotationInput = {
-  /** NUMBER cell — the sequential quote number, e.g. "2026-0007". */
+  /** NUMBER cell — the document number. Quote: e.g. "Q-2041" / "2026-0007".
+   *  Invoice: e.g. "INV-2041". The caller owns the prefix (see D3, numbering). */
   quoteNumber: string;
   /** DATE cell — already-formatted dd-mm-yyyy. */
   quoteDate: string;
-  /** Header subtitle under "QUOTATION" (customer / project name). */
+  /** Header subtitle under the title (customer / project name). */
   subtitle?: string | null;
   /** TO block — customer name + address lines. */
   to: { name: string; lines: string[] };
@@ -80,6 +105,15 @@ export type QuotationInput = {
   comments: string;
   /** PAYMENT DETAILS box copy. */
   paymentDetails: string;
+  /** "quote" (default) → QUOTATION; "invoice" → INVOICE. Same design. */
+  docType?: DocType;
+  /** Payment status block (spec §7). Defaults to { kind: "proposal" }. */
+  paymentState?: PaymentState;
+  /** VAT breakdown (spec §2/§7). When present with an amount, the totals area
+   *  shows Subtotal (ex-VAT) / VAT / Total; `note` (reverse-charge / export) is
+   *  printed under the total. Absent → just Total (ex-VAT), as before.
+   *  `total` above is the grand total (incl. VAT when `vat.amountCents` > 0). */
+  vat?: { rateBp: number; amountCents: number; note?: string | null } | null;
 };
 
 // FROM block + footer are constant — verbatim from the reference PDF.
@@ -237,6 +271,9 @@ export async function renderQuotationPdf(
   const toLines = input.to.lines.map(winAnsi).filter(Boolean);
   const comments = winAnsi(input.comments);
   const paymentDetails = winAnsi(input.paymentDetails);
+  const docType: DocType = input.docType ?? "quote";
+  const isInvoice = docType === "invoice";
+  const paymentState: PaymentState = input.paymentState ?? { kind: "proposal" };
   const lines = input.lines.map((l) => ({
     ...l,
     description: winAnsi(l.description),
@@ -282,7 +319,7 @@ export async function renderQuotationPdf(
 
   // Title + customer-name subtitle (start to the right of the purple block).
   const titleX = purpleW + 18;
-  ctx.page.drawText("QUOTATION", { x: titleX, y: headTop - 52, size: 30, font: bold, color: PURPLE });
+  ctx.page.drawText(isInvoice ? "INVOICE" : "QUOTATION", { x: titleX, y: headTop - 52, size: 30, font: bold, color: PURPLE });
   if (subtitle) {
     const maxSubW = bandX - 12 - titleX; // keep clear of the band decoration
     ctx.page.drawText(ellipsize(bold, subtitle, 12, maxSubW), {
@@ -348,12 +385,15 @@ export async function renderQuotationPdf(
   drawBox(toX, rgb(0.62, 0.62, 0.62), toBodyLines, INK);
   ctx.y = boxTop - boxH - 26;
 
-  // ===== Meta row: DOCUMENT · NUMBER · DATE (no due date) =====
-  const metaCols = [
-    { k: "DOCUMENT", v: "Quotation" },
+  // ===== Meta row: DOCUMENT · NUMBER · DATE (+ DUE DATE for an unpaid invoice) =====
+  const metaCols: { k: string; v: string }[] = [
+    { k: "DOCUMENT", v: isInvoice ? "Invoice" : "Quotation" },
     { k: "NUMBER", v: quoteNumber },
     { k: "DATE", v: quoteDate },
   ];
+  if (paymentState.kind === "due") {
+    metaCols.push({ k: "DUE DATE", v: winAnsi(paymentState.dueDate) });
+  }
   const mColW = CONTENT_W / metaCols.length;
   metaCols.forEach((c, i) => {
     const x = MARGIN + i * mColW;
@@ -420,8 +460,23 @@ export async function renderQuotationPdf(
     });
   }
 
-  // Grand total (purple), right-aligned.
+  // ===== Totals: Subtotal / VAT (when charged) then the grand total =====
   ctx.y -= 14;
+  if (input.vat && input.vat.amountCents > 0) {
+    const valX = cVatRight - 6;
+    const labX = valX - 110;
+    const subtotalExcl = input.total - input.vat.amountCents / 100;
+    const miniRow = (label: string, value: string) => {
+      right(font, ctx.page, label, labX, ctx.y, 10.5, MUTED);
+      right(font, ctx.page, value, valX, ctx.y, 10.5, INK);
+      ctx.y -= 17;
+    };
+    miniRow("Subtotal (excl. VAT)", `€ ${nl(subtotalExcl)}`);
+    miniRow(`VAT (${vatLabelFromBp(input.vat.rateBp)})`, `€ ${nl(input.vat.amountCents / 100)}`);
+    ctx.y -= 2;
+  }
+
+  // Grand total (purple), right-aligned.
   const totalStr = `€ ${nl(input.total)}`;
   right(bold, ctx.page, totalStr, cVatRight - 6, ctx.y, 15, PURPLE);
   ctx.page.drawText("Total", {
@@ -431,7 +486,48 @@ export async function renderQuotationPdf(
     font: bold,
     color: PURPLE,
   });
-  ctx.y -= 26;
+  ctx.y -= 18;
+  // VAT note (reverse charge / export) — printed under the total when present.
+  if (input.vat?.note) {
+    right(font, ctx.page, winAnsi(input.vat.note), cVatRight - 6, ctx.y, 9, MUTED);
+    ctx.y -= 8;
+  }
+  ctx.y -= 8;
+
+  // ===== Payment status block (spec §7) — invoices only =====
+  // A quote is a proposal (no block). An invoice shows either PAID (green) or
+  // the amount due + pay link / IBAN (amber). A paid doc never looks unpaid.
+  if (paymentState.kind !== "proposal") {
+    const paid = paymentState.kind === "paid";
+    const barColor = paid ? GREEN : AMBER;
+    const bg = paid ? GREEN_BG : AMBER_BG;
+    const heading = paid ? "PAID" : "AMOUNT DUE";
+    const headLine = paid
+      ? winAnsi(`Paid on ${paymentState.paidOn} via ${paymentState.method}`)
+      : winAnsi(`Due by ${paymentState.dueDate}`);
+    const rightAmount = paid ? "EUR 0,00 due" : `EUR ${nl(input.total)} due`;
+    const extra: string[] = [];
+    if (!paid) {
+      if (paymentState.payLink) extra.push(`Pay online: ${winAnsi(paymentState.payLink)}`);
+      if (paymentState.iban) extra.push(`Bank transfer (IBAN): ${winAnsi(paymentState.iban)}`);
+    }
+    const extraLines = extra.flatMap((l) => wrapOne(font, l, 9.5, CONTENT_W - 24));
+    const padY = 10;
+    const bh = padY * 2 + 16 + 14 + extraLines.length * 13;
+    ensure(ctx, bh + 16);
+    const top = ctx.y;
+    ctx.page.drawRectangle({ x: MARGIN, y: top - bh, width: CONTENT_W, height: bh, color: bg });
+    ctx.page.drawRectangle({ x: MARGIN, y: top - bh, width: 3.5, height: bh, color: barColor });
+    ctx.page.drawText(heading, { x: MARGIN + 12, y: top - padY - 10, size: 12, font: bold, color: barColor });
+    right(bold, ctx.page, rightAmount, MARGIN + CONTENT_W - 12, top - padY - 10, 12, barColor);
+    ctx.page.drawText(headLine, { x: MARGIN + 12, y: top - padY - 26, size: 10, font, color: INK });
+    let yy = top - padY - 26 - 13;
+    for (const ln of extraLines) {
+      ctx.page.drawText(ln, { x: MARGIN + 12, y: yy, size: 9.5, font, color: MUTED });
+      yy -= 13;
+    }
+    ctx.y = top - bh - 20;
+  }
 
   // ===== COMMENTS + PAYMENT DETAILS boxes =====
   const infoPadY = 9;
@@ -451,7 +547,11 @@ export async function renderQuotationPdf(
     ctx.y = top - bh - 18;
   };
   infoBox("COMMENTS", comments);
-  infoBox("PAYMENT DETAILS", paymentDetails);
+  // On an invoice the payment-status block above already carries the payment
+  // info, so the (often empty) PAYMENT DETAILS box would only push content onto
+  // a second page — render it only for quotes (proposal), preserving the owner's
+  // blank-panel quote layout.
+  if (paymentState.kind === "proposal") infoBox("PAYMENT DETAILS", paymentDetails);
 
   // ===== Footer band (dark) on every page =====
   const drawFooter = (page: PDFPage, pageNo: number, pageCount: number) => {
