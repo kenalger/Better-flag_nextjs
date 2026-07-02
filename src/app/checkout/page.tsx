@@ -15,7 +15,7 @@ import {
   shippingRowLabel,
 } from "@/lib/shipping-rates";
 import { resolveTax, vatLabelFromBp } from "@/lib/tax-resolver";
-import StripePaymentBox from "./StripePaymentBox";
+import { ORDER_FEE_EUR } from "@/lib/pricing-modules";
 
 
 /**
@@ -142,18 +142,33 @@ export default function CheckoutPage() {
     let customSubtotal = 0;
     let customDelivery = 0;
     let customDesign = 0;
+    let hasCustom = false;
     for (const i of items) {
       if (i.kind === "rtb") {
         rtbSubtotal += i.unitPrice * i.quantity;
       } else {
+        hasCustom = true;
         customSubtotal += i.totals.subtotal - i.totals.designPrice;
         customDelivery += i.totals.deliveryPrice;
         customDesign += i.totals.designPrice;
       }
     }
+    // Flat order-costs fee (spec §18) — once per order, only when the cart has
+    // ≥1 custom line. Display-only: the server (/api/checkout) adds it
+    // authoritatively from `hasCustom`; we mirror it here so the shown total,
+    // VAT base, and 1% donation match exactly what is charged.
+    const orderFee = hasCustom ? ORDER_FEE_EUR : 0;
     const subtotal = rtbSubtotal + customSubtotal + customDesign;
-    const total = subtotal + customDelivery + shippingPrice;
-    return { rtbSubtotal, customSubtotal, customDelivery, customDesign, subtotal, total };
+    const total = subtotal + customDelivery + orderFee + shippingPrice;
+    return {
+      rtbSubtotal,
+      customSubtotal,
+      customDelivery,
+      customDesign,
+      orderFee,
+      subtotal,
+      total,
+    };
   }, [items, shippingPrice]);
 
   const currency = items[0]?.currency ?? "EUR";
@@ -203,11 +218,14 @@ export default function CheckoutPage() {
     payByInvoice: payByInvoiceChoice,
   });
 
-  // Form submit handles ONLY the URL-returning paths: the Cart Interceptor quote
-  // and pay-by-invoice. Pay-now is confirmed on-page by the Payment Element.
+  // All three checkout paths return a redirect URL that we send the browser to:
+  //  · Cart Interceptor (manual quote) → /api/checkout/request-quote
+  //  · Pay by invoice                  → /api/checkout (returns /order/invoiced)
+  //  · Pay now                         → /api/checkout (returns the hosted
+  //    Stripe Checkout Session URL; card details are entered on Stripe's page,
+  //    so no publishable key is needed in the browser).
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isManualQuote && !payByInvoice) return; // pay-now → Payment Element
     if (!canSubmit) {
       if (!emailValid) setError("Please enter a valid email.");
       return;
@@ -245,38 +263,6 @@ export default function CheckoutPage() {
             : "Couldn't start checkout.",
       );
       setSubmitting(false);
-    }
-  };
-
-  // Pay-now: create the PaymentIntent server-side (also persists the order) and
-  // return its client secret to the Payment Element to confirm on the page.
-  const createIntent = async (): Promise<
-    { clientSecret: string; reference: string } | { error: string }
-  > => {
-    if (!canSubmit) {
-      return {
-        error: emailValid ? "Please complete the form." : "Enter a valid email.",
-      };
-    }
-    try {
-      const res = await fetch("/api/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload(false)),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        clientSecret?: string;
-        reference?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.clientSecret || !data.reference) {
-        return { error: data.error || `Checkout failed (${res.status}).` };
-      }
-      return { clientSecret: data.clientSecret, reference: data.reference };
-    } catch (err) {
-      return {
-        error: err instanceof Error ? err.message : "Couldn't start payment.",
-      };
     }
   };
 
@@ -888,6 +874,12 @@ export default function CheckoutPage() {
                           value={formatPrice(totals.customDelivery, currency)}
                         />
                       )}
+                      {totals.orderFee > 0 && (
+                        <TotalsRow
+                          label="Order costs"
+                          value={formatPrice(totals.orderFee, currency)}
+                        />
+                      )}
                       {/* Cart weight + Shipping rows from
                           skills/weightAndShipping.md Decisions #5 + #6. */}
                       <TotalsRow
@@ -1047,42 +1039,56 @@ export default function CheckoutPage() {
                       )}
                     </div>
 
-                    {isManualQuote || payByInvoice ? (
-                      <button
-                        type="submit"
-                        disabled={!canSubmit}
+                    {/* Single submit button for all three paths. Pay-now
+                        redirects to the hosted Stripe Checkout page (spec §5) —
+                        card details are collected there, so nothing sensitive
+                        (and no publishable key) lives in the browser. */}
+                    <button
+                      type="submit"
+                      disabled={!canSubmit}
+                      style={{
+                        width: "100%",
+                        background: canSubmit
+                          ? isManualQuote || payByInvoice
+                            ? "#5757DB"
+                            : "#FF5F2A"
+                          : "#cbcbcb",
+                        color: "#fff",
+                        padding: "14px 16px",
+                        borderRadius: 10,
+                        border: "none",
+                        fontWeight: 700,
+                        cursor: canSubmit ? "pointer" : "not-allowed",
+                        fontFamily: "inherit",
+                        fontSize: 14,
+                        marginTop: 16,
+                      }}
+                    >
+                      {submitting
+                        ? isManualQuote
+                          ? "Submitting quote request…"
+                          : payByInvoice
+                            ? "Creating invoice…"
+                            : "Redirecting to payment…"
+                        : isManualQuote
+                          ? "Request Shipping Quote"
+                          : payByInvoice
+                            ? "Place order — pay by invoice"
+                            : "Continue to payment"}
+                    </button>
+                    {!isManualQuote && !payByInvoice && (
+                      <p
                         style={{
-                          width: "100%",
-                          background: canSubmit ? "#5757DB" : "#cbcbcb",
-                          color: "#fff",
-                          padding: "14px 16px",
-                          borderRadius: 10,
-                          border: "none",
-                          fontWeight: 700,
-                          cursor: canSubmit ? "pointer" : "not-allowed",
-                          fontFamily: "inherit",
-                          fontSize: 14,
-                          marginTop: 16,
+                          fontSize: 12,
+                          color: "#7e6f67",
+                          textAlign: "center",
+                          marginTop: 8,
+                          lineHeight: 1.4,
                         }}
                       >
-                        {submitting
-                          ? isManualQuote
-                            ? "Submitting quote request…"
-                            : "Creating invoice…"
-                          : isManualQuote
-                            ? "Request Shipping Quote"
-                            : "Place order — pay by invoice"}
-                      </button>
-                    ) : (
-                      // Pay-now: the embedded Stripe Payment Element (spec §5).
-                      <div style={{ marginTop: 16 }}>
-                        <StripePaymentBox
-                          amountCents={Math.round(vatView.totalInclVatCents)}
-                          currency={currency}
-                          disabled={!canSubmit}
-                          createIntent={createIntent}
-                        />
-                      </div>
+                        You&apos;ll enter your card details securely on the next
+                        step — payment is handled by Stripe.
+                      </p>
                     )}
                     {error && (
                       <p

@@ -11,13 +11,16 @@ export const revalidate = 300;
 // top row Vertical Banner + Beach Flags, bottom row Mast Flags + Car Flags.
 // 2026-06-30 (owner request): Mast Flags replaced Boat Flags in the third slot;
 // Boat Flags drops to the default tail where Mast Flags previously appeared.
+// 2026-07-01 (owner request): Construction Banner and Car Flags swap positions;
+// Construction Banner takes the fourth slot and Car Flags drops to the default
+// tail where Construction Banner previously appeared.
 // Anything not listed keeps its default (is_featured → name) order, appended
 // after, because Array.prototype.sort is stable.
 const CUSTOM_FLAG_ORDER = [
   "vertical banner",
   "beach flags",
   "mast flags",
-  "car flags",
+  "construction banner",
 ];
 
 export default async function CustomFlags() {

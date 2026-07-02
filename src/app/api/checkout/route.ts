@@ -14,6 +14,7 @@ import {
   type InvoiceSnapshotItem,
 } from "@/lib/customer-invoice";
 import { resolveTax, type TaxResult } from "@/lib/tax-resolver";
+import { ORDER_FEE_CENTS } from "@/lib/pricing-modules";
 import { validateEuVat } from "@/lib/vies";
 import {
   sendInvoiceEmail,
@@ -56,6 +57,19 @@ const CUSTOM_ORDER_PAYMENT_METHODS: NonNullable<
     Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
   >["payment_method_types"]
 > = ["card", "ideal", "bancontact", "klarna", "link"];
+
+// The pinned Stripe types don't expose a `SessionCreateParams` namespace, so we
+// derive the line-item / shipping-option element types from the create()
+// signature (same approach as CUSTOM_ORDER_PAYMENT_METHODS above).
+type CheckoutSessionCreateParams = NonNullable<
+  Parameters<Stripe["checkout"]["sessions"]["create"]>[0]
+>;
+type CheckoutLineItem = NonNullable<
+  CheckoutSessionCreateParams["line_items"]
+>[number];
+type CheckoutShippingOption = NonNullable<
+  CheckoutSessionCreateParams["shipping_options"]
+>[number];
 
 type RtbClientItem = {
   kind: "rtb";
@@ -146,8 +160,38 @@ type ItemSnapshot =
       totals: CustomClientItem["totals"];
       design: CustomClientItem["design"];
       imageUrl: string | null;
+    }
+  // Flat, order-level "Order costs" fee (spec §18). Persisted as a pseudo-line
+  // (like vat_meta / ship_to) so downstream receipts/invoices can itemise it.
+  // Product-row renderers filter by `kind === "rtb" | "custom"`, so this kind is
+  // ignored there and only surfaces where the breakdown is rendered.
+  | {
+      kind: "order_fee";
+      amountCents: number;
+      currency: string;
     };
 
+/** One-line summary of a custom flag's selections for the Stripe line-item
+ *  description. Stripe caps `product_data.description` at 500 chars. */
+function summariseCustom(item: CustomClientItem): string {
+  const parts: string[] = [];
+  if (item.selections.model?.name) parts.push(item.selections.model.name);
+  if (item.selections.size?.name) parts.push(item.selections.size.name);
+  if (item.selections.configuration?.name)
+    parts.push(item.selections.configuration.name);
+  if (item.selections.delivery?.name)
+    parts.push(item.selections.delivery.name);
+  if (item.selections.designService?.name)
+    parts.push(item.selections.designService.name);
+  if (item.selections.accessories.length > 0) {
+    parts.push(
+      `Accessories: ${item.selections.accessories
+        .map((a) => `${a.name} ×${a.quantity ?? 1}`)
+        .join(", ")}`,
+    );
+  }
+  return parts.join(" · ").slice(0, 480);
+}
 
 export async function POST(request: Request) {
   let body: {
@@ -242,6 +286,11 @@ export async function POST(request: Request) {
 
   // ----- Build Stripe line items + snapshot -----
   const itemSnapshot: ItemSnapshot[] = [];
+  // Itemised line items for the hosted Checkout Session. Goods (RTB + custom),
+  // the flat order fee, and VAT are pushed here; shipping is billed as a
+  // shipping_option. Σ(line_items) + shipping == grandTotalCents (all integer
+  // cents, so the Stripe-charged total matches amount_total_cents exactly).
+  const lineItems: CheckoutLineItem[] = [];
 
   let totalCents = 0;
   // Base currency is forced to EUR for the whole order (the store sells in EUR
@@ -273,6 +322,26 @@ export async function POST(request: Request) {
     const lineWeightGrams = sku.weight_grams ?? 0;
     if (lineWeightGrams > 0) totalWeightGrams += lineWeightGrams * qty;
 
+    lineItems.push({
+      quantity: qty,
+      price_data: {
+        currency: lineCurrency,
+        product_data: {
+          name: productName,
+          description: item.skuLabel || sku.name,
+          images: sku.main_image_url ? [sku.main_image_url] : undefined,
+          metadata: {
+            kind: "rtb",
+            sku_id: sku.id,
+            product_slug: productSlug,
+            catalog_sku: sku.sku_code ?? "",
+            weight_grams: String(lineWeightGrams),
+          },
+        },
+        unit_amount: unitAmount,
+      },
+    });
+
     itemSnapshot.push({
       kind: "rtb",
       skuId: sku.id,
@@ -302,6 +371,33 @@ export async function POST(request: Request) {
     const lineWeightGrams = item.weightGrams ?? 0;
     if (lineWeightGrams > 0) totalWeightGrams += lineWeightGrams * qty;
 
+    lineItems.push({
+      quantity: qty,
+      price_data: {
+        currency: lineCurrency,
+        product_data: {
+          name: `${item.flagName} (Custom)`,
+          description: summariseCustom(item),
+          images: item.imageUrl ? [item.imageUrl] : undefined,
+          // Stripe metadata values cap at 500 chars and must be strings; the
+          // structural breakdown lets the dashboard/receipt read the config.
+          metadata: {
+            kind: "custom",
+            flag_slug: item.flagSlug,
+            model: item.selections.model?.name ?? "",
+            size: item.selections.size?.name ?? "",
+            configuration: item.selections.configuration?.name ?? "",
+            delivery: item.selections.delivery?.name ?? "",
+            design_service: item.selections.designService?.name ?? "",
+            design_url: item.design?.url ?? "",
+            catalog_sku: item.catalogSku ?? "",
+            weight_grams: String(lineWeightGrams),
+          },
+        },
+        unit_amount: unitAmount,
+      },
+    });
+
     itemSnapshot.push({
       kind: "custom",
       flagSlug: item.flagSlug,
@@ -313,6 +409,28 @@ export async function POST(request: Request) {
       totals: item.totals,
       design: item.design,
       imageUrl: item.imageUrl ?? null,
+    });
+  }
+
+  // ----- Order costs fee (spec §18) — flat, once per order, whenever the cart
+  // has ≥1 custom line. Added to the ex-VAT base BEFORE shipping + VAT so VAT is
+  // charged on it and it flows into grandTotalCents. Order-level, not per-line:
+  // it never touches a custom line's unitPrice or totals. Persisted as an
+  // `order_fee` pseudo-line so receipts/invoices can itemise the breakdown. -----
+  if (hasCustom) {
+    totalCents += ORDER_FEE_CENTS;
+    itemSnapshot.push({
+      kind: "order_fee",
+      amountCents: ORDER_FEE_CENTS,
+      currency,
+    });
+    lineItems.push({
+      quantity: 1,
+      price_data: {
+        currency: lineCurrency,
+        product_data: { name: "Order costs" },
+        unit_amount: ORDER_FEE_CENTS,
+      },
     });
   }
 
@@ -525,10 +643,11 @@ export async function POST(request: Request) {
     });
   }
 
-  // Persist the delivery address as a `ship_to` pseudo-line so the webhook can
-  // build the receipt / Job Order / Intervlag dispatch FROM THE DB. With the
-  // Payment Element we use a PaymentIntent, which (unlike a Checkout Session)
-  // does not carry the shipping address back on the webhook event.
+  // Persist the delivery address as a `ship_to` pseudo-line: a durable snapshot
+  // used by the customer-invoice email and the Stripe-less dev fallback, and as
+  // an address fallback if the webhook ever fulfils from the PaymentIntent
+  // event. The hosted Checkout Session itself carries the address via the
+  // pre-filled Stripe Customer created below.
   itemSnapshot.push({
     kind: "ship_to" as const,
     fullName: addr.fullName ?? null,
@@ -681,43 +800,118 @@ export async function POST(request: Request) {
     );
   }
 
-  // ----- Stripe Payment Element (spec §5): create a PaymentIntent and return
-  // its client secret. The embedded Payment Element on /checkout confirms it on
-  // the page (one integration; wallets/iDEAL appear automatically per device +
-  // region). The grand total already includes shipping + VAT, so the intent is a
-  // single amount. -----
-  let intent: Stripe.PaymentIntent;
+  const siteUrl =
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
+    new URL(request.url).origin;
+
+  // ----- Hosted Stripe Checkout Session (spec §5). We redirect the browser to
+  // Stripe's hosted payment page — only the server-side STRIPE_SECRET_KEY is
+  // needed; there is NO publishable key in the browser. The grand total (goods +
+  // order fee + shipping + VAT) is charged as itemised line items + a
+  // shipping_option so the Stripe-charged total equals amount_total_cents
+  // exactly. -----
+  let session: Stripe.Checkout.Session;
   try {
     const stripe = getStripe();
-    intent = await stripe.paymentIntents.create({
-      amount: grandTotalCents,
-      currency: lineCurrency,
+
+    // VAT (spec §2) is added on top of goods + shipping as its own line item, so
+    // the charged total matches grandTotalCents to the cent (all integer cents;
+    // no float rounding). Omitted entirely when the resolver charges 0% VAT.
+    if (vatCents > 0) {
+      lineItems.push({
+        quantity: 1,
+        price_data: {
+          currency: lineCurrency,
+          product_data: { name: `VAT (${(vat?.vatRateBp ?? 0) / 100}%)` },
+          unit_amount: vatCents,
+        },
+      });
+    }
+
+    // Pre-fill the delivery address onto a Stripe Customer so the hosted page
+    // can SKIP shipping_address_collection (Decision #2: /checkout is the single
+    // source of truth — Stripe does NOT re-collect it). The webhook reads this
+    // back (customer retrieve) to build the Job Order / Intervlag dispatch
+    // address. The email prefills from the customer, so we do NOT also pass
+    // `customer_email` (Stripe rejects `customer` + `customer_email` together).
+    const customer = await stripe.customers.create({
+      email: customerEmail,
+      name: addr.fullName,
+      shipping: {
+        name: addr.fullName ?? "",
+        address: {
+          line1: addr.street ?? "",
+          city: addr.city ?? "",
+          state: addr.state || undefined,
+          postal_code: addr.zip ?? "",
+          country: countryCode,
+        },
+      },
+      metadata: { reference },
+    });
+
+    // Shipping billed as a fixed-amount shipping_option (matrix value). Manual
+    // quotes are already rejected above, so this is always a fixed rate.
+    const shippingOptions: CheckoutShippingOption[] =
+      shippingCents > 0
+        ? [
+            {
+              shipping_rate_data: {
+                type: "fixed_amount",
+                display_name: `Shipping (Zone ${zone})`,
+                fixed_amount: { amount: shippingCents, currency: lineCurrency },
+              },
+            },
+          ]
+        : [];
+
+    // Metadata mirrored onto BOTH the session and its PaymentIntent so the
+    // webhook can read it from either event (checkout.session.* or
+    // payment_intent.*). Stripe stores metadata as strings.
+    const metadata: Record<string, string> = {
+      reference,
+      // Lets the webhook fast-path skip the items lookup for pure-RTB orders.
+      has_custom: hasCustom ? "1" : "0",
+      total_weight_grams: String(totalWeightGrams),
+      shipping_zone: String(zone),
+      shipping_kind: shippingQuote.kind,
+      shipping_eur: String(
+        shippingQuote.kind === "fixed" ? shippingQuote.eur : 0,
+      ),
+      vat_cents: String(vatCents),
+      vat_rate_bp: String(vat?.vatRateBp ?? 0),
+      vat_outcome: vat?.outcome ?? "none",
+      order_fee_cents: String(hasCustom ? ORDER_FEE_CENTS : 0),
+    };
+
+    session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      line_items: lineItems,
+      client_reference_id: reference,
+      customer: customer.id,
       // Custom (production-dispatch) carts get an explicit method list that
-      // omits SEPA (settles over days, can charge back). Pure-RTB carts use
-      // automatic payment methods (cards/wallets/iDEAL per device + region).
+      // omits SEPA (settles over days, can charge back). Pure-RTB carts omit
+      // payment_method_types → Stripe offers the Dashboard-enabled methods.
       ...(hasCustom
         ? { payment_method_types: CUSTOM_ORDER_PAYMENT_METHODS }
-        : { automatic_payment_methods: { enabled: true } }),
-      ...(customerEmail ? { receipt_email: customerEmail } : {}),
-      metadata: {
-        reference,
-        has_custom: hasCustom ? "1" : "0",
-        total_weight_grams: String(totalWeightGrams),
-        shipping_zone: String(zone),
-        shipping_kind: shippingQuote.kind,
-        shipping_eur: String(
-          shippingQuote.kind === "fixed" ? shippingQuote.eur : 0,
-        ),
-        vat_cents: String(vatCents),
-        vat_rate_bp: String(vat?.vatRateBp ?? 0),
-        vat_outcome: vat?.outcome ?? "none",
-      },
+        : {}),
+      ...(shippingOptions.length > 0
+        ? { shipping_options: shippingOptions }
+        : {}),
+      phone_number_collection: { enabled: true },
+      automatic_tax: { enabled: false },
+      success_url: `${siteUrl}/order/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${siteUrl}/order/cancelled?ref=${reference}`,
+      metadata,
+      payment_intent_data: { metadata },
     });
   } catch (err) {
     return NextResponse.json(
       {
         error:
-          err instanceof Error ? err.message : "Could not start the payment.",
+          err instanceof Error
+            ? err.message
+            : "Could not create Stripe Checkout session.",
       },
       { status: 500 },
     );
@@ -725,15 +919,15 @@ export async function POST(request: Request) {
 
   await supabase
     .from("stripe_orders")
-    .update({ stripe_payment_intent_id: intent.id })
+    .update({ stripe_session_id: session.id })
     .eq("reference", reference);
 
-  if (!intent.client_secret) {
+  if (!session.url) {
     return NextResponse.json(
-      { error: "Stripe did not return a client secret." },
+      { error: "Stripe did not return a checkout URL." },
       { status: 500 },
     );
   }
 
-  return NextResponse.json({ clientSecret: intent.client_secret, reference });
+  return NextResponse.json({ url: session.url, reference });
 }

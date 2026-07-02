@@ -72,7 +72,18 @@ type CustomSnapshot = {
   };
 };
 
-export type InvoiceSnapshotItem = RtbSnapshot | CustomSnapshot;
+// Flat "Order costs" fee pseudo-line (spec §18). Not a product row — it is
+// rendered as its own summary row, never in the line list.
+type OrderFeeSnapshot = {
+  kind: "order_fee";
+  amountCents: number; // cents
+  currency?: string;
+};
+
+export type InvoiceSnapshotItem =
+  | RtbSnapshot
+  | CustomSnapshot
+  | OrderFeeSnapshot;
 
 /** Catalog SKU for an invoice line — prefer the stored one, else re-derive a
  *  Beach Flag code from model + size (matches job-order.ts#lineSku). */
@@ -99,6 +110,8 @@ function customWeightLabel(item: CustomSnapshot): string | null {
 function buildInvoiceLines(items: InvoiceSnapshotItem[]): InvoiceLine[] {
   const lines: InvoiceLine[] = [];
   for (const item of items) {
+    // The order-costs fee is an order-level summary row, not a product line.
+    if (item.kind === "order_fee") continue;
     const qty = Math.max(1, Math.floor(item.quantity));
     const lineTotal = (item.unitAmount * qty) / 100;
     if (item.kind === "rtb") {
@@ -204,8 +217,18 @@ export async function sendCustomerInvoiceEmail(args: {
   const lines = buildInvoiceLines(args.items);
   if (lines.length === 0) return;
 
+  // Order-costs fee (spec §18) — an order-level summary row shown ex-VAT, split
+  // out of the items subtotal so the breakdown stays internally consistent
+  // (items + order costs + shipping = total). Sourced from the persisted
+  // `order_fee` pseudo-line; 0 when the order has no custom lines.
+  const orderFeeCents = args.items.reduce(
+    (sum, i) => (i.kind === "order_fee" ? sum + (i.amountCents || 0) : sum),
+    0,
+  );
   const total = args.totalCents / 100;
-  const itemsSubtotal = (args.totalCents - args.shippingCents) / 100;
+  const itemsSubtotal =
+    (args.totalCents - args.shippingCents - orderFeeCents) / 100;
+  const orderFee = orderFeeCents / 100;
   const zone = (args.zone || 3) as ShippingZone;
 
   const shippingValue =
@@ -240,6 +263,7 @@ export async function sendCustomerInvoiceEmail(args: {
     currency: args.currency,
     lines,
     itemsSubtotal,
+    orderFee: orderFee > 0 ? orderFee : null,
     cartWeightLabel: formatWeight(args.totalWeightGrams) || "0 g",
     shippingLabel: `Shipping (Zone ${zone} — ${zoneLabel(zone)})`,
     shippingValue,

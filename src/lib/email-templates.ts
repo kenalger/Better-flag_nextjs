@@ -82,6 +82,7 @@ export type CustomerInvoiceInput = {
   currency: string;
   lines: InvoiceLine[];
   itemsSubtotal: number;     // euros
+  orderFee?: number | null;  // euros — flat "Order costs" fee (§18); null/0 when no custom lines
   cartWeightLabel: string;   // "1 kg" / "0 g"
   shippingLabel: string;     // "Shipping (Zone 2 — EU)"
   shippingValue: string;     // "€10.00" / "Carrier rate — billed after order"
@@ -601,6 +602,11 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
 
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:12px;">
           ${summaryRow("Items subtotal", eur(input.itemsSubtotal, currency))}
+          ${
+            input.orderFee
+              ? summaryRow("Order costs", eur(input.orderFee, currency))
+              : ""
+          }
           ${summaryRow("Cart weight", input.cartWeightLabel)}
           ${summaryRow(input.shippingLabel, input.shippingValue)}
           <tr><td colspan="2" style="padding:6px 0;"><div style="border-top:1px solid rgba(255,255,255,0.25);"></div></td></tr>

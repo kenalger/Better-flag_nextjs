@@ -982,7 +982,46 @@ export default async function CustomFlagDetail({
                           )
                         )}
 
-                        {(() => {
+                        {rect ? (
+                          // Rectangular flags (Mast, Vertical Banner) render
+                          // their DB-linked accessories only — the rows joined
+                          // via custom_flag_accessory_options. No hard-coded
+                          // list and no beach-flag MODULE_4 PDF merge/fallback.
+                          // The step is ALWAYS rendered so it appears as an
+                          // accordion step even when no accessories are linked
+                          // yet; empty → a placeholder label (see below).
+                          <div
+                            className="accessories-container"
+                            data-step="accessories"
+                            data-step-title="Add Accessories"
+                          >
+                            <div className="accessories-title">
+                              <div className="text-block-5">Add Accessories</div>
+                            </div>
+                            {flag.accessories.length > 0 ? (
+                              <div
+                                role="list"
+                                className="collection-list w-dyn-items"
+                              >
+                                {flag.accessories.map((a) => (
+                                  <div
+                                    key={a.id}
+                                    role="listitem"
+                                    className="w-dyn-item"
+                                  >
+                                    <AccessoryCard accessory={a} />
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              // TEMPORARY placeholder shown until accessories are
+                              // linked to this flag via custom_flag_accessory_options.
+                              <div className="text-block-5" style={{ opacity: 0.6 }}>
+                                Accessories for this flag are coming soon.
+                              </div>
+                            )}
+                          </div>
+                        ) : (() => {
                           // Source of truth for prices = PDF Module 4. We
                           // keep the DB accessories (which carry images +
                           // descriptions) but override each price from the

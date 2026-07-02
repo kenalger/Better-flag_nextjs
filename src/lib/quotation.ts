@@ -116,6 +116,7 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
     ? (order.items as OrderItem[])
     : [];
   const products = items.filter(isProductLine);
+  const orderFee = items.find((i) => i.kind === "order_fee");
   const shipping = items.find((i) => i.kind === "shipping_quote");
   const shipTo = items.find((i) => i.kind === "ship_to");
   const quoteMeta = items.find((i) => i.kind === "quote_meta");
@@ -147,6 +148,23 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
       vatLabel: vatLabelForLines,
     };
   });
+
+  // Order-costs fee (spec §18) — a flat, order-level handling charge shown as
+  // its own itemised line (ex-VAT, same VAT label as goods). Its amount is
+  // already inside amount_total_cents, so listing it keeps lines ↔ total
+  // consistent.
+  if (orderFee) {
+    const cents = Number(orderFee.amountCents) || 0;
+    if (cents > 0) {
+      lines.push({
+        quantity: 1,
+        description: "Order costs",
+        unitPrice: cents / 100,
+        lineTotal: cents / 100,
+        vatLabel: vatLabelForLines,
+      });
+    }
+  }
 
   if (shipping) {
     const cents = Number(shipping.unitAmountCents) || 0;

@@ -88,6 +88,18 @@ export const PRICE_MODULES: Record<ModuleKey, ShapeSizeTable> = {
 /** Stitch fee per piece (applies to Hemptex only — never to CiCLO orders). */
 export const STITCH_FEE_HEMPTEX = 0;
 
+/**
+ * Flat "Order costs" fee — a fixed order-handling / setup charge that covers the
+ * labour of kicking off production (print setup, admin, Intervlag coordination).
+ * Applies ONCE PER ORDER whenever the cart contains ≥1 custom flag, regardless
+ * of how many custom lines / designs / pieces it has; RTB-only orders pay
+ * nothing. It is an ORDER-LEVEL fee — never fold it into a custom line's
+ * per-unit price or a configurator line's `totals`. Shown ex-VAT like every
+ * other line (VAT is added on top). Owner-confirmed 2026-07-01. See handoff §18.
+ */
+export const ORDER_FEE_EUR = 25;
+export const ORDER_FEE_CENTS = ORDER_FEE_EUR * 100;
+
 // ---------------------------------------------------------------------------
 // Catalog SKUs for Beach Flags. Same SKU across all three production modules
 // per the source PDF — "EXP" is a literal prefix that does NOT encode

@@ -354,6 +354,7 @@ export async function renderCustomerInvoicePdf(
   bodyH += 4; // gap before totals
   // subtotal + weight + shipping (3×20) + divider (6) + total (20) + "excl. VAT" (22)
   bodyH += 108;
+  if (input.orderFee) bodyH += 20; // extra "Order costs" summary row
   bodyH += 28; // donation line
   const panelH = bodyH + PANEL_PAD * 2;
 
@@ -505,6 +506,7 @@ export async function renderCustomerInvoicePdf(
     y -= 20;
   };
   sumRow("Items subtotal", eur(input.itemsSubtotal, currency));
+  if (input.orderFee) sumRow("Order costs", eur(input.orderFee, currency));
   sumRow("Cart weight", cartWeightLabel);
   sumRow(shippingLabel, shippingValue);
   ctx.page.drawLine({
