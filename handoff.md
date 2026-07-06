@@ -87,12 +87,52 @@ up if you're authoring migrations regularly.
   insert, webhook update, design upload, sync script)
 - `STRIPE_SECRET_KEY`
 - `STRIPE_WEBHOOK_SECRET`
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` — **no longer required (2026-07-02)**:
+  checkout reverted to the Stripe-hosted Checkout Session redirect, which
+  runs entirely off `STRIPE_SECRET_KEY`. Only needed again if the embedded
+  Payment Element (`src/app/checkout/StripePaymentBox.tsx`, currently
+  unmounted) is ever re-enabled; it would have to match the account/mode of
+  `STRIPE_SECRET_KEY`, and `NEXT_PUBLIC_*` is baked in at server start
+  (restart `npm run dev` after adding).
 - `NEXT_PUBLIC_SITE_URL` — used to build Stripe success/cancel URLs
 - `WEBFLOW_API_TOKEN`, `WEBFLOW_SITE_ID` — sync script only
 
 Missing Supabase env → list endpoints return empty arrays via
-`SupabaseNotConfiguredError`; missing Stripe key → first checkout throws a
-clear error from `getStripe()`.
+`SupabaseNotConfiguredError`; missing `STRIPE_SECRET_KEY` → first checkout
+throws a clear error from `getStripe()`. (The
+`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` "Online payment isn't configured yet"
+fallback only applies to the unmounted embedded Payment Element — the live
+hosted-Checkout flow never touches it.)
+
+#### `.env` (live/prod) vs `.env.local` (local test) — precedence trap
+
+Both files exist on this machine and are **both gitignored** (neither is
+committed — deployment supplies env another way). They hold **different Stripe
+modes**, so which one wins matters:
+
+| Key | `.env` (deploy/prod) | `.env.local` (local dev) |
+| --- | -------------------- | ------------------------ |
+| `STRIPE_SECRET_KEY` | `rk_live_…` — **LIVE, real charges** | `sk_test_…` — test mode |
+| `STRIPE_WEBHOOK_SECRET` | `whsec_…` dashboard endpoint | `whsec_…` local `stripe listen` |
+| `NEXT_PUBLIC_SITE_URL` | `https://betterflags.com` | `http://localhost:3000` |
+| `SENDGRID_API_KEY`, `PRODUCTION_EMAIL`, `QUOTE_NOTIFICATION_EMAIL`, `ADMIN_API_TOKEN` | *(absent)* | present |
+
+**⚠️ Next.js loads `.env.local` in every environment except `test`, and it
+OVERRIDES `.env` — including in production.** So the live `.env` values only
+take effect if **`.env.local` is NOT present in the deployed build**:
+
+- Platform dashboard deploy (Vercel/Netlify — env vars pasted in the UI): fine,
+  no `.env.local` ships.
+- File-copy to a server: **do NOT copy `.env.local`**, or its test key silently
+  wins over the live key in `.env`.
+
+Owner intent (confirmed 2026-07-03): **test locally, live on deploy** — so the
+current arrangement is deliberate. Do NOT delete `.env.local` or merge the live
+key into it to "make local go live" without an explicit request (the handoff
+history has a standing decision to stay in test mode locally — real charges,
+`4242` stops working, and a local `stripe listen` never receives live events).
+The email/admin keys live ONLY in `.env.local`, so if `.env` is ever used as the
+sole source on a host, those must be added there too.
 
 ---
 
@@ -130,7 +170,7 @@ There is no on-site payment form — Stripe handles the card capture.
 
 | Route                       | Method | Purpose                                                   |
 | --------------------------- | ------ | --------------------------------------------------------- |
-| `/api/checkout`             | POST   | Validates cart, computes VAT, snapshots items into `stripe_orders`. **Pay-now** → creates a Stripe **PaymentIntent**, returns `clientSecret` (embedded Payment Element confirms on /checkout). **Pay-by-invoice** → `invoiced` order + returns `/order/invoiced`. See 2026-06-27 migration entry. |
+| `/api/checkout`             | POST   | Validates cart, computes VAT, snapshots items into `stripe_orders`. **Pay-now** → creates a **hosted Stripe Checkout Session**, returns `session.url` (browser redirects there; reverted from embedded Payment Element 2026-07-02). **Pay-by-invoice** → `invoiced` order + returns `/order/invoiced`. |
 | `/api/stripe/webhook`       | POST   | Stripe signed webhook — marks order paid/expired/failed; on paid + `has_custom`, dispatches custom items to Intervlag |
 | `/api/quote`                | POST   | Legacy direct-quote endpoint (multipart): builds Intervlag XML and inserts into `intervlag_orders` without going through Stripe. Still present, but the live custom-flag flow runs through cart + checkout now |
 | `/api/upload-design`        | POST   | Multipart design-file upload to Supabase Storage bucket `design-uploads`. Returns a public URL the cart line carries through to checkout |
@@ -186,7 +226,16 @@ Tables live in the `public` schema. Generated typings: `src/lib/supabase/types.t
   populated from Webflow's `sku` field) and `weight_grams` (integer shipping
   weight). Both nullable; cart line omits the SKU chip + weight annotation
   when NULL.
-- `resources` + `resource_categories` — blog/article CMS
+- `resources` + `resource_categories` — blog/article CMS. `resources.sort_priority`
+  (integer, nullable — migration `0006`) is a **manual pin** for the `/resources`
+  list: `listResources()` orders by `sort_priority` DESC (nulls last) **then**
+  `published_at` DESC, so a higher value floats an article to the top without
+  faking its date. NULL = unpinned (pure date order). Not sourced from Webflow —
+  set it directly in Supabase. (First use: the locally-authored "water pollution"
+  article `better-flags---ciclo-flags-article-water-pollution` is pinned with
+  `sort_priority = 100` and keeps its true `2025-11-03` date + local hero image
+  `/images/resource-pollution.webp`; `webflow_id = local-water-pollution`,
+  `category_id` NULL.)
 
 Each Webflow-sourced row carries `webflow_id` as a stable upsert key.
 
@@ -623,6 +672,31 @@ a registry (`src/lib/templates.config.ts`). Replaces the previous static
 
 ### 6.2 Standalone accessories (PDF Module 4)
 
+**Rect-flag accessories are fully DB-driven (Mast Flags, owner correction
+2026-07-01).** Rectangular flags (Mast Flags, Vertical Banner) render their
+DB-linked accessories **only** — the `accessories` catalog rows joined via
+`custom_flag_accessory_options`, exposed as `flag.accessories`. There is
+**no hard-coded accessory list** (the earlier `RectConfig.accessories` /
+`RectAccessory` / `MAST_ACCESSORIES` code was removed) and **no** beach-flag
+Module-4 PDF merge/fallback for rect flags. In `page.tsx` the accessories
+branch keys off `rect` truthiness (not any removed field): when `rect` is
+truthy it maps `flag.accessories` straight through `AccessoryCard` with the
+real DB fields (`imageUrl`, `price`, `discount`, `discountedPrice`,
+`details`, `skuCode`, `weightGrams`). For rect flags the accessories step is
+**always rendered** (unlike the beach path) so it always shows up as an
+accordion step: when `flag.accessories` is non-empty it maps the DB rows
+through `AccessoryCard`; when the DB list is **empty** the step still renders
+with a temporary muted placeholder label reading **"Accessories for this flag
+are coming soon."** in place of the card list (placeholder stays until
+accessories are linked).
+Mast Flags is now linked to three existing catalog accessories in
+`custom_flag_accessory_options` — **Wall mounting beach flag 0°/25°/90°**
+(each €10.40, with real price, image, and details from the DB). Vertical
+Banner has no such links yet, so its accessories step renders the
+"Accessories for this flag are coming soon." placeholder. Beach flags (`rect` falsy) keep the
+DB + Module-4 merge/fallback below unchanged (empty → the beach step is still
+skipped via `all.length === 0`).
+
 `page.tsx` renders the DB accessories as the **base list** (because
 each carries an image + description Webflow seeded into Supabase) and
 **overrides each price** with the matching PDF Module 4 value when
@@ -693,9 +767,13 @@ has fired (e.g. a restored cart with accessories pre-selected).
     `RtbRow`/`CustomRow` components with `onDark` (inline quantity for
     RTB, trash for both) — item prices right-align with the totals below
   - totals rows (items subtotal, design service, express delivery,
-    total) + "excl. VAT" note
-  - "1% donation to planet earth" line (1% of total) + 1% For The Planet
-    logo
+    **Order costs** [flat €25, shown only when the cart has ≥1 custom line —
+    see §18], cart weight, shipping, VAT, total) + "excl. VAT" note. The
+    Order costs fee is display-only here (mirrors `totals.orderFee`); the
+    server adds it authoritatively, so it also lifts the VAT base + 1%
+    donation to match the charged amount.
+  - "1% donation to planet earth" line (1% of total, incl. the Order costs
+    fee) + 1% For The Planet logo
   - orange **Place Order** button + error message below the panel
   - Known nit: with many items the sticky panel can grow taller than the
     viewport (no internal scroll yet)
@@ -1087,6 +1165,68 @@ browser.
     feature list. Data is the `COMPARISON` const in
     `custom-flags/[slug]/page.tsx`; styles are `.comparison_*` in
     `globals.css` (horizontally scrollable under narrow widths).
+18. **"Order costs" fee — IMPLEMENTED (owner-confirmed 2026-07-01).** A **flat
+    €25.00 (`ORDER_FEE_CENTS = 2500`, EUR) "Order costs" fee** — a fixed
+    order-handling / setup charge covering the labour of kicking off production
+    (print setup, admin, Intervlag coordination). Owner rationale: *"Starting the
+    order and putting everybody to work costs money."* Resolved decisions:
+    - **Cardinality:** **once per order** — NOT per custom line / flag / design /
+      quantity. Two custom configurations in one cart = still one €25.
+    - **Trigger:** applies whenever the cart has **≥1 custom flag** (`hasCustom`).
+      RTB-only orders pay nothing; mixed RTB+custom carts incur it exactly once.
+    - **Display:** its own **"Order costs €25.00"** line, shown **excl. VAT** like
+      every other line (VAT is added on top). Never baked silently into another
+      number.
+    - **Level:** **order-level** — added at the cart/checkout aggregation, never
+      pushed into a custom line's per-unit `unitPrice` or a configurator line's
+      `totals` (those stay strictly per-line). The single-flag configurator modal
+      (`QuoteWidget`) does NOT show it.
+    - **VAT:** added to the ex-VAT base (`totalCents`) **before** `resolveTax`, so
+      VAT is charged on the fee and it flows into `grandTotalCents`.
+
+    **Constant:** `ORDER_FEE_EUR` / `ORDER_FEE_CENTS` in
+    `src/lib/pricing-modules.ts`. **Persistence:** a pseudo-line
+    `{ kind: "order_fee", amountCents, currency }` pushed into `itemSnapshot`
+    (only when `hasCustom`), alongside `vat_meta` / `checkout_meta` / `ship_to`.
+    Product-row renderers filter to `kind === "rtb" | "custom"`, so the new kind
+    is ignored there (incl. `job-order.ts` → Intervlag XML — the fee is NOT a
+    production line); it only surfaces where the order breakdown is rendered.
+    Also stamped on the PaymentIntent metadata as `order_fee_cents`.
+
+    **Files touched:**
+    - `src/lib/pricing-modules.ts` — added `ORDER_FEE_EUR` / `ORDER_FEE_CENTS`.
+    - `src/app/api/checkout/route.ts` — `order_fee` snapshot kind; adds the fee to
+      `totalCents` after the custom loop / before shipping+VAT; pushes the
+      pseudo-line; adds `order_fee_cents` metadata. Dev-fallback covered (shared
+      `grandTotalCents`).
+    - `src/app/checkout/page.tsx` — display-only: `totals.orderFee` (when custom)
+      feeds subtotal→total, the VAT base, and the 1% donation; renders an "Order
+      costs" summary row. The fee is NOT sent to the server (server adds it
+      authoritatively from `hasCustom`).
+    - `src/lib/customer-invoice.ts` — reads the fee from the `order_fee`
+      pseudo-line, splits it out of `itemsSubtotal`, passes `orderFee` through;
+      skips the fee in `buildInvoiceLines`.
+    - `src/lib/email-templates.ts` + `src/lib/customer-invoice-pdf.ts` — render an
+      "Order costs" summary row (HTML + PDF) so the breakdown sums to the total.
+    - `src/lib/quotation.ts` — adds an "Order costs" itemised line (B2B
+      quotation/invoice PDF) from the `order_fee` pseudo-line, keeping lines ↔
+      `amount_total_cents` consistent.
+
+    **Not changed (deliberate):** the cart drawer (`Cart.tsx`) shows only a
+    line-item **Subtotal** (no shipping/VAT/grand total), so no fee row is added
+    there. `/api/checkout/request-quote` (Cart Interceptor manual-quote flow)
+    locks `amount_total_cents = 0` until the business prices shipping offline —
+    out of scope for the pay-now/invoice money path, left untouched.
+19. **Customer invoice email/PDF "excl. VAT" label vs VAT-inclusive Total —
+    pre-existing mismatch (noted 2026-07-01, NOT fixed).** The customer invoice
+    email + PDF (`src/lib/email-templates.ts` / `src/lib/customer-invoice-pdf.ts`,
+    fed by `src/lib/customer-invoice.ts`) label the totals block "excl. VAT", but
+    the `Total` row actually renders `grandTotalCents`, which is **VAT-inclusive**.
+    Surfaced while wiring the Order costs fee (item 18); the fee change did NOT
+    introduce it and stays internally consistent within the existing math
+    (Items subtotal + Order costs + Shipping = the shown Total). Fix is either
+    correcting the label or subtracting VAT from the shown Total — deferred
+    pending owner confirmation of which they want.
 
 ---
 
@@ -1144,8 +1284,8 @@ Webhook
 | Symptom                                  | Start here                                          |
 | ---------------------------------------- | --------------------------------------------------- |
 | Empty product/custom flag lists          | `isSupabaseConfigured()` warning in server logs     |
-| Payment Element doesn't render on /checkout | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` missing in `.env.local` (hosted Checkout never needed it; the embedded Element does) |
-| "Stripe did not return a client secret" / pay-now fails | `src/app/api/checkout/route.ts` PaymentIntent create + `STRIPE_SECRET_KEY` |
+| Pay-now doesn't redirect to Stripe / no session URL | `src/app/api/checkout/route.ts` `checkout.sessions.create` + `STRIPE_SECRET_KEY` (hosted Checkout, 2026-07-02 — no publishable key involved) |
+| Google Pay / Apple Pay button missing on the Stripe page | NOT a code/dashboard bug (both Enabled; wallets ride under `card`). Browser wallet eligibility: in test mode Google's wallet needs a **real** card (a saved `4242` only powers autofill, never the button); Apple Pay needs Safari on an Apple device with a Wallet card. Button renders above the "Or" divider. Sanity-check at docs.stripe.com/testing/wallets. See 2026-07-02 wallet-findings changelog entry |
 | Webhook signature errors                 | `STRIPE_WEBHOOK_SECRET` mismatch / wrong endpoint   |
 | Order stays "pending" after payment      | Webhook delivery (Stripe dashboard) + success-page backstop in `src/app/order/success/page.tsx:31` |
 | Wrong total on Stripe checkout for custom | `unitPrice` math in `QuoteWidget.handleAddToCart`   |
@@ -1159,6 +1299,217 @@ Webhook
 | Customer invoice email not arriving       | Sent by `sendCustomerInvoiceEmail()` (`src/lib/customer-invoice.ts`) from the webhook (prod) / `/api/checkout` dev fallback. Needs a customer email on the order + `SENDGRID_API_KEY` loaded at startup (restart dev server after `.env.local` edits). Same SendGrid deliverability caveats as the Job Order (DMARC/SPF). |
 | Customer invoice logo / thumbnails broken | **HTML email header logo is now a hosted public PNG** (2026-06-22) — `EMAIL_LOGO_URL` in `src/lib/customer-invoice.ts` points at Supabase public storage (`design-uploads/email-assets/bf-logo-white.png`), decoupled from `NEXT_PUBLIC_SITE_URL`, so it renders in Gmail/Outlook/Apple Mail and in localhost sends. (A hosted URL is the ONLY reliable email-image method: Gmail strips base64 data URIs; CID inline is unreliable in webmail.) To replace the logo, re-upload (upsert) that PNG path — the URL stays stable. The per-line 64×64 product thumbnails are STILL **absolute** `${siteUrl}`/Supabase URLs — broken thumbnail render = `NEXT_PUBLIC_SITE_URL` unset/localhost or asset not publicly reachable. |
 | Customer invoice PDF logo OK but thumbnails missing | **PDF attachment** (`customer-invoice-pdf.ts`): the header logo is base64-embedded so it always renders. Per-line thumbnails are fetched from their absolute `imageUrl` at render time (PNG/JPEG, 5s timeout) — an unreachable/localhost URL just leaves the white tile blank, never breaks the PDF. Same `NEXT_PUBLIC_SITE_URL` fix as the HTML email. |
+
+---
+
+_2026-07-06 (Two locally-authored Resource articles + a `sort_priority` pin
+column) — Mirrored two live Webflow articles into the app's DB-backed Resources
+CMS, self-hosting their hero images so they don't depend on the Webflow CDN:
+- **`better-flags---ciclo-flags-article-water-pollution`** — "The Myth of the
+  Recycled Flag: Why 'Green' Polyester is Still Grey", hero
+  `/images/resource-pollution.webp`, real date `2025-11-03`, `5 min read`.
+- **`why-we-source-our-hemp-at-the-foot-of-the-himalayas`** — hero
+  `/images/resource-hemp-himalayas.jpeg`, real date `2026-04-30`, `2 min read`
+  (computed from the ~265-word body — no reliable read-time on the page).
+Both rows: `category_id` NULL (no matching category — the sibling articles are
+all filed under "Press", which would mislabel these), `webflow_id` set to a
+`local-*` sentinel so a future real `npm run sync` won't collide, and
+`contents_html` stored **verbatim** (innerHTML only, no `w-richtext` wrapper, to
+match existing rows). The verbatim body repeats the title/date/intro inside the
+article, so those show twice on the rendered page (page chrome + body) — owner
+chose to keep it 1:1 with the live page.
+- **Caveat for future article copies:** the live Webflow hemp page has a stale
+  template binding — its visible header shows the *water-pollution* title/date
+  above the hemp body (shared Webflow element id). Do NOT trust that header block;
+  read the article's own `<title>` / og:title / JSON-LD `headline` +
+  `datePublished` / meta description instead.
+- **New pin lever:** `resources.sort_priority` (integer, nullable — migration
+  `supabase/migrations/0006_resources_sort_priority.sql`, applied to
+  `psjhorqfducctgsfhmbg` via MCP). `listResources()` (`src/lib/shop.ts`) now
+  `.order("sort_priority", desc, nullsFirst:false)` **then**
+  `.order("published_at", desc, …)`, so a pin floats an article to the top
+  without faking its date. `src/lib/supabase/types.ts` regenerated to include the
+  column. The water-pollution article is pinned `sort_priority = 100` (owner
+  wants it #1); hemp is unpinned, so it sits #2 by its 2026-04-30 date. NULL =
+  unpinned = pure date order. No changes to `src/app/resources/*` — the existing
+  render already handles the new rows.
+- Process note: the delegated `next-supabase-paymongo-developer` agent refused the
+  pin-column step when it arrived as a coordinator relay (read as no-authority +
+  contradicting the "no migration / don't touch shop.ts" constraints from its
+  original brief); the change was owner-authorized via a direct prompt choice and
+  applied from the main session instead._
+
+---
+
+_2026-07-03 (`.env` vs `.env.local` documented — NO code/config change) —
+Owner added the LIVE Stripe key (`rk_live_…`) + dashboard webhook secret to
+`.env`, and asked to "use the `.env` instead of the local env". Clarified the
+intent as **test locally / live on deploy** (owner confirmed), so **nothing was
+changed** — the two files were already arranged for that. Documented the
+precedence trap in §2 "Environment variables": Next.js loads `.env.local` in
+every environment except `test` and it OVERRIDES `.env` (incl. production), so
+the live `.env` values only take effect when `.env.local` is absent from the
+deployed build. Both files are gitignored. `.env.local` uniquely holds the
+SendGrid + email + admin keys — must be carried over if `.env` ever becomes the
+sole source on a host. No switch to live mode locally (standing decision:
+test-mode locally)._
+
+---
+
+_2026-07-02 (dev-ken branch reconciliation — rebase onto remote, docs now
+tracked; NO app-code changes beyond a conflict resolution) — Local `dev-ken`
+and `origin/dev-ken` had diverged: the remote had `f05c067` ("custom-flags:
+reorder collection grid + Step 5 Finishing, add docs", committed 2026-07-01
+from another clone — it also **added `CLAUDE.md`, `handoff.md`, and `skills/`
+to git**), while local had the 7/2 "update" commit (the hosted-Checkout
+revert + related work below). Resolved with `git pull --rebase`:
+- **One conflict**, `src/app/custom-flags/page.tsx` — resolved keeping the
+  newer 2026-07-01 grid order (Construction Banner in the fourth
+  `CUSTOM_FLAG_ORDER` slot, Car Flags dropped to the default tail).
+- The rebased commit (`4ccd554`, pushed `f05c067..4ccd554`) **deduplicated**
+  the `Configurator.tsx` / `QuoteWidget.tsx` / `rect-flags.ts` hunks — both
+  sides had committed identical changes, so they now live only in `f05c067`.
+  Net branch content is unchanged; nothing was lost.
+- **Docs are now tracked on the branch** (via `f05c067`, not pushed from this
+  machine). Owner policy on this machine: the newer local `handoff.md` (with
+  the 7/2 entries) / `CLAUDE.md` / `skills/` stay **uncommitted**; `.mcp.json`
+  stays untracked and off the remote.
+- Gotcha: `git status` can show `skills/*` + `CLAUDE.md` as modified with an
+  **empty diff** — a pure LF/CRLF artifact (`core.autocrlf=true` checkout vs
+  LF files on disk). `git restore skills/ CLAUDE.md` clears it losslessly._
+
+---
+
+_2026-07-02 (Stripe test-mode session — wallet findings, verified test
+payment, decisions; NO code changes in this entry) — Follow-on work after the
+hosted-Checkout revert below, same day:
+- **Test-mode confirmed, no production key ever present.** Owner asked to
+  "revert from production to test" — audit of `.env` + `.env.local` + code
+  showed there was never an `sk_live`/`pk_live` anywhere; `.env.local` already
+  held `sk_test_…`. The "Online payment isn't configured yet" message was the
+  (now-unmounted) embedded Payment Element missing
+  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, NOT a live/test problem — resolved by
+  the hosted-Checkout revert (next entry), which needs no publishable key.
+- **End-to-end test payment verified on the hosted page.** Custom cart
+  (Vertical Banner ×25 + accessory) charged correctly: goods €3,896.75 +
+  Order costs €25.00 (exactly once per order — see §18) + VAT 21% €823.57.
+  Stripe *displays* the EUR charge in ₱ (PHP) because the Stripe test account
+  is Philippines-based — underlying amounts are exact EUR integer cents;
+  small ₱ differences are FX display rounding. The "Order costs · Qty 1" line
+  on Stripe is intentional: hosted Checkout requires every charged cent to
+  live in a visible line item, and it mirrors the site's own Order Summary
+  row. Do NOT try to hide it.
+- **Apple Pay / Google Pay — already supported in code, nothing to add.**
+  Wallets ride under the `card` payment_method_type
+  (`CUSTOM_ORDER_PAYMENT_METHODS` in `src/app/api/checkout/route.ts`); both
+  are Enabled in the dashboard payment-method configuration (the account has
+  TWO configs — "Your account" `pmc_1SpOSz…` is the one the app uses; the
+  "Webflow Ecommerce account" config is legacy, ignore it). Philippines
+  merchant accounts ARE supported (Google Pay works worldwide except India).
+  The G-Pay button still doesn't render locally because of a **test-mode
+  wallet rule**: Google's wallet must contain a **REAL card** before test
+  cards display — a saved `4242` card makes Chrome *autofill* work but never
+  makes the wallet report "payable", so Stripe's eligibility check fails and
+  the button (which renders ABOVE the "Or" divider, not in the method list)
+  stays hidden. Unlock: add a real card at pay.google.com (test mode never
+  charges it) or test on Android Chrome with a real card in Google Wallet.
+  Sanity page: https://docs.stripe.com/testing/wallets — if G Pay renders
+  there, it renders on checkout. Chrome prerequisites already verified this
+  session: signed-in profile, "Save and fill payment methods" +
+  "Allow sites to check if you have payment methods saved" toggles, card
+  saved.
+- **Decision: do NOT switch to live mode to see the wallet button.** Live
+  mode would charge real money (fees non-refundable), the `4242` card stops
+  working, and the local `stripe listen` webhook secret wouldn't receive live
+  events (orders would pay but never fulfil). A real card in the Google
+  wallet under test mode proves everything live would prove, for free.
+- **Decision: publishable key stays out.** Re-adding it (embedded Element)
+  would not fix wallets locally — the Element additionally requires HTTPS +
+  a registered payment-method domain, both impossible on `http://localhost`.
+  Hosted Checkout on `checkout.stripe.com` is the best wallet surface.
+- **Also confirmed this session:** the Order-costs fee is implemented per
+  §18 and was never "increased" — it is €25 (`ORDER_FEE_EUR = 25`); the
+  separate €25.95 figure in Open follow-ups is the unresolved Zone-3 1–2 kg
+  shipping rate (`shipping-rates.ts` still has €23.95), a different number._
+
+---
+
+_2026-07-02 (Reverted embedded Payment Element → hosted Stripe Checkout
+Session, redirect) — The owner is testing with only a test secret key
+(`sk_test_…`) and does not want a publishable key, but the embedded Payment
+Element required `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in the browser (and
+showed "Online payment isn't configured yet" without it). `/api/checkout`
+pay-now now creates a `stripe.checkout.sessions.create({ mode: "payment" })`
+and returns the hosted `session.url`; `/checkout` redirects the browser there
+on submit ("Continue to payment"), so card entry happens on Stripe's page and
+nothing sensitive ships to the client. Order total is charged as itemised
+line items (RTB, custom, €25 order fee, VAT line) plus a shipping_option so
+the Stripe-charged total equals `amount_total_cents` to the cent; the
+delivery address is pre-filled onto a Stripe Customer so the webhook can
+build the Job Order / Intervlag dispatch. Metadata is written to both
+`session.metadata` and `payment_intent_data.metadata`; `stripe_session_id`
+is stored on the pending row. Pay-by-invoice and the Stripe-less dev fallback
+are unchanged. The webhook needed no changes — `checkout.session.completed`
+(+ async/expired variants) still drives fulfilment, with the compare-and-set
++ Intervlag upsert guarding against duplicate events.
+`StripePaymentBox.tsx` is left in the tree but is no longer imported/mounted
+(the only remaining reference to the publishable key + `@stripe/stripe-js`).
+`tsc --noEmit` + eslint clean. Only `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, and `NEXT_PUBLIC_SITE_URL` are required; **no
+publishable key**. Known pre-existing race (unchanged, verified present in
+the original hosted era too): `/order/success` can flip a paid order to
+`paid` before the webhook and skip fulfilment emails — if a custom order is
+paid with no Job Order email, narrow the success-page flip so it doesn't
+bypass `fulfilOrder`._
+
+---
+
+_2026-07-01 (Order costs fee — €25 per custom order) — **A flat €25.00 "Order
+costs" fee is now added once per order whenever the cart contains ≥1 custom
+flag** (RTB-only orders pay nothing; mixed carts pay it once). It is an
+order-level handling/setup charge — NOT per flag/line/quantity — shown as its
+own **"Order costs €25.00"** line, **excl. VAT** (VAT is charged on top).
+- **`src/lib/pricing-modules.ts`** — new `ORDER_FEE_EUR` / `ORDER_FEE_CENTS`
+  (2500) constants.
+- **`src/app/api/checkout/route.ts`** — authoritative money path: when
+  `hasCustom`, adds `ORDER_FEE_CENTS` to `totalCents` **after** the custom-items
+  loop and **before** shipping + VAT, so VAT is charged on the fee and it flows
+  into `grandTotalCents`. Pushes a pseudo-line `{ kind: "order_fee", amountCents,
+  currency }` into `itemSnapshot` (new `ItemSnapshot` arm) and stamps
+  `order_fee_cents` on the PaymentIntent metadata. Dev-fallback covered (shared
+  `grandTotalCents`). The client never sends the fee — the server derives it from
+  `hasCustom`.
+- **`src/app/checkout/page.tsx`** — display-only: `totals.orderFee` (when custom)
+  feeds the subtotal→total, the VAT base, and the 1% donation line, then renders
+  an "Order costs" summary row, so the shown total equals the charged amount.
+- **`src/lib/customer-invoice.ts` / `email-templates.ts` /
+  `customer-invoice-pdf.ts` / `quotation.ts`** — read the fee from the
+  `order_fee` pseudo-line, split it out of the items subtotal, and render an
+  "Order costs" line in the HTML email, PDF receipt, and B2B quotation/invoice
+  PDF so every breakdown sums to the stated total.
+- **Deliberately untouched:** the single-flag configurator modal (`QuoteWidget`)
+  — the fee would misleadingly appear per-flag; the cart drawer (`Cart.tsx`) —
+  shows only a line-item subtotal, no grand total; `job-order.ts` → Intervlag XML
+  — `isCustomItem` filters to `kind === "custom"`, so the fee never becomes a
+  production line. See open-item #18 for the full spec._
+
+---
+
+_2026-07-01 (Rect flags always render the Accessories step) — **The "Add
+Accessories" step now always appears for rectangular flags (Mast Flags,
+Vertical Banner), even with no DB-linked accessories.** Previously the rect
+branch gated the step on `flag.accessories.length > 0`, so Vertical Banner —
+which has no rows in `custom_flag_accessory_options` yet — skipped the step
+entirely.
+- **`src/app/custom-flags/[slug]/page.tsx`** — the rect branch renders the
+  `data-step="accessories"` / `data-step-title="Add Accessories"` accordion
+  wrapper unconditionally. When `flag.accessories` is non-empty it maps the DB
+  rows through `AccessoryCard`; when empty it shows a **temporary** muted
+  placeholder (`text-block-5` + `opacity: 0.6`) reading **"Accessories for this
+  flag are coming soon."**, marked temporary in a code comment. The placeholder
+  is auto-replaced by real cards once accessories are linked — no code change
+  needed. Beach-flag branch untouched (still skips the step when empty via
+  `all.length === 0`)._
 
 ---
 
@@ -2216,10 +2567,12 @@ template bug). `tsc --noEmit` clean._
 _2026-06-18 — **Customer invoice / order-confirmation email SHIPPED.**
 Every paid order now emails the shopper a receipt styled like the purple
 `/checkout` Order Summary panel (brand `#5757DB`, white Better Flags |
-CiCLO logo, SKU chips, per-piece weight, Items subtotal / Cart weight /
+CiCLO logo, SKU chips, per-piece weight, Items subtotal / **Order costs**
+(flat €25 when the order has ≥1 custom line — see §18) / Cart weight /
 Shipping (Zone N) / Total / "excl. VAT" + the 1% donation line). Sent to
 the customer email — distinct from the production Job Order (which stays
-custom-only, recipient `PRODUCTION_EMAIL`).
+custom-only, recipient `PRODUCTION_EMAIL`). The Order costs row is split
+out of the items subtotal so the breakdown still sums to the total.
 - **New** `src/lib/email-templates.ts#renderCustomerInvoice()` +
   `CustomerInvoiceInput`/`InvoiceLine` types — self-contained HTML doc
   (does NOT use `emailShell`; it has its own purple-panel layout).
