@@ -325,6 +325,7 @@ export type Database = {
           published_at: string | null;
           seo_description: string | null;
           slug: string;
+          sort_priority: number | null;
           thumbnail_url: string | null;
           time_to_read: string | null;
           updated_at: string;
@@ -340,6 +341,7 @@ export type Database = {
           published_at?: string | null;
           seo_description?: string | null;
           slug: string;
+          sort_priority?: number | null;
           thumbnail_url?: string | null;
           time_to_read?: string | null;
           updated_at?: string;

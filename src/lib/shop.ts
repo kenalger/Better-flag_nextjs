@@ -557,8 +557,11 @@ export async function listResources(): Promise<ResourceListItem[]> {
     supabase
       .from("resources")
       .select(
-        "id, name, slug, excerpt, thumbnail_url, published_at, time_to_read, category_id",
+        "id, name, slug, excerpt, thumbnail_url, published_at, time_to_read, category_id, sort_priority",
       )
+      // Pinned rows first (higher sort_priority ranks higher; NULL = unpinned),
+      // then newest by published_at.
+      .order("sort_priority", { ascending: false, nullsFirst: false })
       .order("published_at", { ascending: false, nullsFirst: false }),
     supabase.from("resource_categories").select("id, name, filter_value"),
   ]);
