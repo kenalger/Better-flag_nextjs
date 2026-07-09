@@ -93,7 +93,7 @@ export type CustomerInvoiceInput = {
 };
 
 // ---------------------------------------------------------------------------
-// Job Order — sent to production (e.g. okapokafernado@gmail.com)
+// Job Order — sent to the route's production partner (see fulfillment-routes.ts)
 // ---------------------------------------------------------------------------
 
 export function renderJobOrder(input: JobOrderInput): { subject: string; html: string } {

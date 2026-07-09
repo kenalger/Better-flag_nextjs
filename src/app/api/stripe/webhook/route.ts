@@ -56,7 +56,8 @@ async function dispatchCustomToIntervlag(
   index: number,
   item: StoredCustomItem,
   session: Stripe.Checkout.Session,
-) {
+  companyName: string | null,
+): Promise<{ reference: string; xml: string }> {
   const turnaround =
     item.selections.delivery.id === "express"
       ? TURNAROUND_DAYS.express
@@ -94,6 +95,7 @@ async function dispatchCustomToIntervlag(
       {
         productionItemNumber: 1,
         sku,
+        quantity: item.selections.pricing?.quantity ?? item.quantity,
         brandtag: true,
         designPdfUrl: item.design?.url ?? "",
         designReferenceLabel: `${item.flagName} – ${
@@ -107,7 +109,7 @@ async function dispatchCustomToIntervlag(
     }),
     packagingType: "NEUTRAL",
     address: {
-      companyName: undefined,
+      companyName: companyName ?? undefined,
       contactPerson: contactName,
       email,
       phone,
@@ -123,6 +125,9 @@ async function dispatchCustomToIntervlag(
   const xml = buildIntervlagXml(order);
 
   // Upsert (not insert) keyed on the unique `reference` so a duplicate webhook
+  //
+  // Returns the built XML + reference so the caller can attach it to the R4
+  // production email — the DB upsert stays the audit trail either way.
   // delivery — or a re-run of fulfilOrder — can never produce a second
   // Intervlag dispatch for the same line. `ignoreDuplicates` makes the second
   // attempt a no-op rather than a 23505 error. Belt-and-suspenders with the
@@ -136,7 +141,7 @@ async function dispatchCustomToIntervlag(
       customer_name: contactName,
       customer_email: email,
       customer_phone: phone,
-      customer_company: null,
+      customer_company: companyName,
       delivery_choice: item.selections.delivery.id,
       selections: {
         ...item.selections,
@@ -148,6 +153,8 @@ async function dispatchCustomToIntervlag(
     },
     { onConflict: "reference", ignoreDuplicates: true },
   );
+
+  return { reference, xml };
 }
 
 /**
@@ -161,12 +168,39 @@ async function dispatchCustomLines(
   reference: string,
   customs: StoredCustomItem[],
   session: Stripe.Checkout.Session,
+  companyName: string | null,
 ) {
   if (customs.length === 0) return;
 
+  // Dispatch each custom line to Intervlag FIRST — this both persists the
+  // audit-trail row (idempotent upsert) and hands back the built XML so R4
+  // orders can attach it to the production email below. Sequential so a single
+  // failure logs cleanly; the loop continues so other items still persist.
+  const xmlAttachments: { ref: string; xml: string }[] = [];
+  for (let i = 0; i < customs.length; i++) {
+    try {
+      const dispatched = await dispatchCustomToIntervlag(
+        supabase,
+        reference,
+        i,
+        customs[i],
+        session,
+        companyName,
+      );
+      xmlAttachments.push({ ref: dispatched.reference, xml: dispatched.xml });
+    } catch (err) {
+      console.error(
+        `webhook: Intervlag dispatch failed for ${reference}#${i + 1}:`,
+        err,
+      );
+    }
+  }
+
   // Email the Job Order to production (best-effort). Ship-To resolves in
   // priority order: session shipping → attached Customer shipping →
-  // customer_details (billing) fallback.
+  // customer_details (billing) fallback. The route config inside
+  // sendJobOrderEmail decides the recipient and whether the XML attachments
+  // ride along (R4 only) — R1/R5 ignore them.
   try {
     const joShip = session.collected_information?.shipping_details ?? null;
     const joCust = session.customer_details ?? null;
@@ -198,27 +232,20 @@ async function dispatchCustomLines(
     ]
       .filter((l) => l && String(l).trim())
       .join(", ");
-    await sendJobOrderEmail(reference, customs, {
-      name: joShip?.name ?? custShip?.name ?? joCust?.name ?? null,
-      address: joAddressLine,
-      phone: custShip?.phone ?? joCust?.phone ?? null,
-      email: joCust?.email ?? null,
-    });
+    await sendJobOrderEmail(
+      reference,
+      customs,
+      {
+        name: joShip?.name ?? custShip?.name ?? joCust?.name ?? null,
+        company: companyName,
+        address: joAddressLine,
+        phone: custShip?.phone ?? joCust?.phone ?? null,
+        email: joCust?.email ?? null,
+      },
+      xmlAttachments,
+    );
   } catch (err) {
     console.error(`webhook: Job Order email failed for ${reference}:`, err);
-  }
-
-  // Dispatch sequentially so a single failure logs cleanly; the loop continues
-  // so other items still get persisted.
-  for (let i = 0; i < customs.length; i++) {
-    try {
-      await dispatchCustomToIntervlag(supabase, reference, i, customs[i], session);
-    } catch (err) {
-      console.error(
-        `webhook: Intervlag dispatch failed for ${reference}#${i + 1}:`,
-        err,
-      );
-    }
   }
 }
 
@@ -275,7 +302,9 @@ async function fulfilOrder(
   // (every order) and the custom-flag → Intervlag dispatch (custom only).
   const { data: orderRow, error: orderErr } = await supabase
     .from("stripe_orders")
-    .select("items, amount_total_cents, currency, is_business, invoice_number")
+    .select(
+      "items, amount_total_cents, currency, is_business, company_name, invoice_number",
+    )
     .eq("reference", reference)
     .maybeSingle();
   if (orderErr) {
@@ -366,6 +395,7 @@ async function fulfilOrder(
       reference,
       items.filter(isCustomItem),
       session,
+      orderRow?.company_name ?? null,
     );
   }
 }
@@ -400,7 +430,7 @@ async function markInvoicePaid(
     .eq("reference", reference)
     .neq("status", "paid")
     .select(
-      "items, amount_total_cents, currency, customer_email, customer_name, invoice_number, created_at",
+      "items, amount_total_cents, currency, customer_email, customer_name, company_name, invoice_number, created_at",
     );
   if (claimErr) {
     console.warn(
@@ -453,6 +483,7 @@ async function markInvoicePaid(
     reference,
     items.filter(isCustomItem),
     session,
+    row.company_name ?? null,
   );
 }
 

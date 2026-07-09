@@ -44,6 +44,8 @@ const escape = (value: string): string =>
 export type IntervlagOrderItem = {
   productionItemNumber: number;
   sku: string;
+  /** Ordered pieces for this production line — summed into the order total. */
+  quantity: number;
   brandtag: boolean;
   designPdfUrl: string;
   designReferenceLabel: string;
@@ -71,10 +73,9 @@ export type IntervlagOrder = {
 };
 
 export function buildIntervlagXml(order: IntervlagOrder): string {
-  const totalQty = order.items.reduce(
-    (sum, _i) => sum + 1, // One row per item, regardless of quantity
-    0,
-  );
+  // 4B field #2: TOTAL PIECES across all production lines in this order —
+  // NOT the count of <item> blocks. Sum each line's ordered quantity.
+  const totalQty = order.items.reduce((sum, item) => sum + item.quantity, 0);
 
   const itemsXml = order.items
     .map(

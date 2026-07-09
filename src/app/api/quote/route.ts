@@ -197,6 +197,7 @@ export async function POST(request: Request) {
       {
         productionItemNumber: 1,
         sku,
+        quantity: body.selections.pricing.quantity ?? 1,
         brandtag: true,
         designPdfUrl: designUrl,
         designReferenceLabel: `${body.flagName} – ${body.selections.model?.name ?? ""}`.trim(),

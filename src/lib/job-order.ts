@@ -1,8 +1,14 @@
 import { sendEmail, emailShell, escapeHtml } from "./email";
+import type { EmailAttachment } from "./email";
 import type { JobOrderInput, JobOrderLine } from "./email-templates";
 import { renderJobOrderPdf } from "./job-order-pdf";
 import { buildCatalogSku } from "./catalog-sku";
 import { toShape, toSize } from "./pricing-modules";
+import {
+  resolveRoute,
+  routeRecipient,
+  type RouteConfig,
+} from "./fulfillment-routes";
 
 /**
  * Job Order builder + sender — shared between the Stripe webhook (real
@@ -13,12 +19,12 @@ import { toShape, toSize } from "./pricing-modules";
  * See skills/jobOrderEmail.md.
  */
 
-// Single production address for now — the manufacturer who receives the Job
-// Order email. Overridable via PRODUCTION_EMAIL env; defaults to the confirmed
-// production manager. The Hemptex / China split goes here once owner confirms
-// the second destination.
-const PRODUCTION_EMAIL =
-  process.env.PRODUCTION_EMAIL || "okapokafernado@gmail.com";
+// The production email recipient is route-driven — resolved per order from the
+// fulfillment route (see fulfillment-routes.ts / `routeRecipient`). Each route
+// has its own env key (HEMPTEX_NL_EMAIL / INTERVLAG_ORDER_EMAIL /
+// CICLO_CN_EMAIL), falling back to the optional catch-all PRODUCTION_EMAIL.
+// There is NO hardcoded default address — if a route has no email configured,
+// the Job Order send is SKIPPED (logged), never sent to a stale inbox.
 
 // Fallback Ship-To block — used ONLY when a Job Order is built without the
 // customer's checkout details (e.g. a legacy caller). Real orders pass the
@@ -101,27 +107,20 @@ export function isCustomItem(item: unknown): item is StoredCustomItem {
 }
 
 /**
- * Pick a human-readable production route label for the Job Order.
- * Resolution order matches the configurator (`resolveModule()` in
- * pricing-modules.ts): material first, then CiCLO delivery routing.
+ * Resolve the fulfillment route (R1/R4/R5) for a custom-flag line. Delegates to
+ * `resolveRoute()` (fulfillment-routes.ts) off the material + delivery ids the
+ * cart stored — the same inputs `resolveModule()` uses for pricing, so pricing
+ * and fulfillment can never disagree on which partner makes the flag.
  *
- * Falls back to a generic label when selections are missing — we'd rather
- * email production a "(unknown)" tag than skip the dispatch entirely.
+ * Falls back to R5 (China / default) when the selections don't resolve — we'd
+ * rather email production a default-route dispatch than skip it entirely.
  */
-function productionRouteLabel(item: StoredCustomItem): string {
-  const material = item.selections.designService?.name || ""; // placeholder
-  // Material lives on selections.material in newer cart shapes; older
-  // entries don't carry it, so we infer from the delivery option name.
-  const materialFromSelections =
-    (item.selections as { material?: { name?: string } | null }).material
-      ?.name ?? "";
-  const m = (materialFromSelections || material).toLowerCase();
-  const delivery = (item.selections.delivery?.name ?? "").toLowerCase();
-
-  if (m.includes("hemptex")) return "MODULE 3: HEMPTEX® NETHERLANDS";
-  if (delivery.includes("interflag") || delivery.includes("5 day"))
-    return "MODULE 2: INTERFLAG (CiCLO® MADE IN NL)";
-  return "MODULE 1: MADE IN CHINA (CiCLO®)";
+function resolveRouteForItem(item: StoredCustomItem): RouteConfig {
+  const material =
+    (item.selections as { material?: { id?: string } | null }).material?.id ??
+    null;
+  const deliveryId = item.selections.delivery?.id ?? null;
+  return resolveRoute({ material, deliveryId });
 }
 
 function targetDeliveryFromRoute(route: string, now: Date): string {
@@ -196,14 +195,31 @@ function finishingDescription(item: StoredCustomItem): string {
 }
 
 /**
+ * A pre-built Intervlag XML file to attach to the R4 production email. The
+ * webhook builds these (via `buildIntervlagXml`) and threads them through so
+ * this module doesn't duplicate the builder. `ref` is the per-line Intervlag
+ * reference — it names the attachment `Intervlag-<ref>.xml`.
+ */
+export type IntervlagXmlAttachment = {
+  ref: string;
+  xml: string;
+};
+
+/**
  * Send one Job Order email per paid order, covering every custom line.
  * Failure to send is logged but does not throw — production email is a
  * notification, not a blocker for the order being marked paid.
+ *
+ * The recipient and route-specific production notes are resolved from the
+ * order's fulfillment route (R1 Hemptex NL / R4 Intervlag / R5 CiCLO China).
+ * For R4, the caller passes the pre-built Intervlag XML file(s) via
+ * `xmlAttachments` and they ride along as `application/xml` attachments.
  */
 export async function sendJobOrderEmail(
   reference: string,
   customItems: StoredCustomItem[],
   customer?: JobOrderCustomer | null,
+  xmlAttachments?: IntervlagXmlAttachment[],
 ) {
   // Job Orders are for CUSTOM FLAGS ONLY — ready-to-buy accessories/products
   // are fulfilled from stock and never go to production. Defensively re-filter
@@ -214,9 +230,23 @@ export async function sendJobOrderEmail(
   if (customs.length === 0) return;
 
   const now = new Date();
-  // All lines in a single order share a production route. Pick from the
-  // first line; a mixed-route cart is unusual and shows the dominant route.
-  const route = productionRouteLabel(customs[0]);
+  // All lines in a single order share a production route. Resolve from the
+  // first line; a mixed-route cart is unusual and follows the dominant route.
+  const routeConfig = resolveRouteForItem(customs[0]);
+  const route = routeConfig.label;
+
+  // Recipient is the route's env address (falling back to PRODUCTION_EMAIL).
+  // There is NO hardcoded fallback address anymore — if the route has no email
+  // configured, skip the send and log loudly rather than emailing a stale
+  // inbox. Still best-effort: this never throws / never blocks fulfilment.
+  const recipient = routeRecipient(routeConfig);
+  if (!recipient) {
+    console.error(
+      `[job-order] no production email configured for route ${routeConfig.route} ` +
+        `(set ${routeConfig.recipientEnvKey} or PRODUCTION_EMAIL) — skipping Job Order email for ${reference}.`,
+    );
+    return;
+  }
 
   const lines: JobOrderLine[] = customs.map((c) => ({
     sku: lineSku(c),
@@ -243,9 +273,13 @@ export async function sendJobOrderEmail(
     shipTo: buildShipTo(customer),
     lines,
     notes: [
-      route.includes("HEMPTEX")
-        ? "Material Constraints: Use ONLY 140GSM Hemptex natural hemp fabric. No substitutions."
-        : "Material Constraints: Use specified CiCLO® biodegradable polyester per route.",
+      // Route-specific production notes (Hemptex material constraint, CiCLO
+      // China mirror-print, etc.) come first from the route config; CiCLO
+      // routes with no route-specific material note fall back to the generic
+      // biodegradable-polyester line.
+      ...(routeConfig.notes.length > 0
+        ? routeConfig.notes
+        : ["Material Constraints: Use specified CiCLO® biodegradable polyester per route."]),
       "Finishing Rules: Follow per-line finishing notes exactly. Flag any deviation back to operations.",
       `Packaging: Label all boxes clearly with Order: ${reference}.`,
     ],
@@ -277,16 +311,14 @@ export async function sendJobOrderEmail(
     </p>
   `;
 
-  let attachments;
+  const attachments: EmailAttachment[] = [];
   try {
     const pdfBytes = await renderJobOrderPdf(input);
-    attachments = [
-      {
-        filename: `JobOrder-${input.poNumber}.pdf`,
-        content: Buffer.from(pdfBytes).toString("base64"),
-        type: "application/pdf",
-      },
-    ];
+    attachments.push({
+      filename: `JobOrder-${input.poNumber}.pdf`,
+      content: Buffer.from(pdfBytes).toString("base64"),
+      type: "application/pdf",
+    });
   } catch (err) {
     console.error(
       `[job-order] PDF generation failed for ${reference} — sending without attachment:`,
@@ -294,8 +326,21 @@ export async function sendJobOrderEmail(
     );
   }
 
+  // R4 (Intervlag) also carries the order XML as an attached file, one per
+  // dispatched line. R1/R5 never attach XML (attachXml === false) — even if a
+  // caller passed some, the route gate keeps them off non-R4 emails.
+  if (routeConfig.attachXml && xmlAttachments?.length) {
+    for (const x of xmlAttachments) {
+      attachments.push({
+        filename: `Intervlag-${x.ref}.xml`,
+        content: Buffer.from(x.xml, "utf8").toString("base64"),
+        type: "application/xml",
+      });
+    }
+  }
+
   const res = await sendEmail({
-    to: PRODUCTION_EMAIL,
+    to: recipient,
     subject: `Job Order ${input.poNumber} — ${input.productionRoute}`,
     html: emailShell({
       title: `Job Order ${input.poNumber}`,
