@@ -7,9 +7,8 @@
  *   ciclo-nl          CiCLO® Express, NL production, 3–5 days.   (SKU MAST-EXP-*)
  *   ciclo-china       CiCLO® China, 3 weeks.                     (SKU MAST-VAL-*)
  *   hemptex-nl        Hemptex® Netherlands, 4 weeks.             (SKU HEM-NL-*)
- *   hemptex-overseas  Hemptex® overseas (Portugal 2mo / India    (SKU HEM-IN-*)
- *                     6–8wk per source), MOQ 100, only 2 sizes,
- *                     bulk tiers 100/200/500/1000.
+ *   hemptex-overseas  Hemptex® India, 6–8 weeks, MOQ 100,        (SKU HEM-IN-*)
+ *                     only 2 sizes, bulk tiers 100/200/500/1000.
  *
  * Prices are ex. VAT, per piece, for the corresponding quantity tier.
  */
@@ -36,7 +35,7 @@ export const MAST_SIZES: MastSize[] = [
 
 /** Standard quantity tiers (3 of the 4 routes). */
 export const MAST_STD_TIERS = [1, 5, 10, 25, 50, 100] as const;
-/** Overseas (Hemptex India/Portugal) bulk tiers — MOQ 100. */
+/** Overseas (Hemptex India) bulk tiers — MOQ 100. */
 export const MAST_OVERSEAS_TIERS = [100, 200, 500, 1000] as const;
 
 /** Tier set per route. */
@@ -113,7 +112,7 @@ export const MAST_ROUTE_META: Record<
   "ciclo-nl":         { material: "ciclo",   deliveryId: "ciclo-nl",         label: "3–5 Days · NL Production (Express)",      leadLabel: "3–5 working days", leadDays: 5,  moq: 1 },
   "ciclo-china":      { material: "ciclo",   deliveryId: "ciclo-china",      label: "3 Weeks · China Production",              leadLabel: "3 weeks",          leadDays: 21, moq: 1 },
   "hemptex-nl":       { material: "hemptex", deliveryId: "hemptex-nl",       label: "4 Weeks · Netherlands Production",        leadLabel: "4 weeks",          leadDays: 28, moq: 1 },
-  "hemptex-overseas": { material: "hemptex", deliveryId: "hemptex-overseas", label: "2 Months · Portugal Production (MOQ 100)", leadLabel: "2 months",        leadDays: 60, moq: 100 },
+  "hemptex-overseas": { material: "hemptex", deliveryId: "hemptex-overseas", label: "6–8 Weeks · India Production (MOQ 100)", leadLabel: "6–8 weeks",       leadDays: 56, moq: 100 },
 };
 
 /** Delivery routes offered for a given material (mast shows TWO per material). */

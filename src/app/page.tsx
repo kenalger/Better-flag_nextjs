@@ -41,28 +41,32 @@ export default async function Home() {
             <img
               src="/images/BF-CiCLO-Icon.svg"
               loading="lazy"
+              decoding="async"
               alt="Better Flags | CiClO Flags"
               className="scroll_circle"
             />
             <img
               src="/images/BF-CiCLO-Icon_1.svg"
               loading="lazy"
+              decoding="async"
               alt="Better Flags | CiClO Flags"
               className="scroll_circle-2"
             />
             <img
               src="/images/BF-CiCLO-Icon_2.svg"
               loading="lazy"
+              decoding="async"
               alt="Better Flags | CiClO Flags"
               className="scroll_text"
             />
           </a>
           <div className="hero_banner">
-            <img
+            <Image
               src="/images/BF-CiCLO.png"
-              loading="lazy"
-              sizes="(max-width: 1439px) 100vw, 1440px"
-              srcSet="/images/Background-p-500.png 500w, /images/Background-p-800.png 800w, /images/Background-p-1080.png 1080w, /images/BF-CiCLO.png 1440w"
+              fill
+              priority
+              quality={90}
+              sizes="100vw"
               alt="Better Flags | CiCLO Flags | Latvian flag waving on a flagpole against a blue sky"
               className="hero_bg-image"
             />
@@ -161,8 +165,10 @@ export default async function Home() {
                 />
               </div>
             </div>
-            <img src="/images/BF-CiCLO-Icon_10.svg" loading="lazy" alt="Better Flags | CiClO Flags" className="video_el is-desk" />
-            <img src="/images/BF-CiCLO-Icon_13.svg" loading="lazy" alt="Better Flags | CiClO Flags" className="video_el is-mob" />
+            <img src="/images/BF-CiCLO-Icon_10.svg" loading="lazy"
+              decoding="async" alt="Better Flags | CiClO Flags" className="video_el is-desk" />
+            <img src="/images/BF-CiCLO-Icon_13.svg" loading="lazy"
+              decoding="async" alt="Better Flags | CiClO Flags" className="video_el is-mob" />
           </div>
         </section>
 
@@ -200,6 +206,7 @@ export default async function Home() {
                                 <img
                                   alt={p.name}
                                   loading="lazy"
+              decoding="async"
                                   src={p.imageUrl}
                                   className="stock_thumbnail"
                                 />
@@ -281,6 +288,7 @@ export default async function Home() {
             <img
               src="/images/BF-CiCLO_2.png"
               loading="lazy"
+              decoding="async"
               sizes="100vw"
               alt="Better Flags | CiCLO Flags | Crowd at an outdoor concert"
               srcSet="/images/BF-CiCLO_2-p-500.png 500w, /images/BF-CiCLO_2-p-800.png 800w, /images/BF-CiCLO_2-p-1080.png 1080w, /images/BF-CiCLO_2.png 1440w"
@@ -317,10 +325,12 @@ export default async function Home() {
                   </Link>
                 </div>
               </div>
-              <img src="/images/BF-CiCLO-Icon_12.svg" loading="lazy" alt="Better Flags | CiClO Flags" className="more_el" />
+              <img src="/images/BF-CiCLO-Icon_12.svg" loading="lazy"
+              decoding="async" alt="Better Flags | CiClO Flags" className="more_el" />
               <img
                 src="/images/BF-CiCLO-Icon.png"
                 loading="lazy"
+              decoding="async"
                 alt="Better Flags | CiClO Flags"
                 className="more-el"
               />
@@ -337,6 +347,7 @@ export default async function Home() {
                   <img
                     src="/images/BF-CiCLO_2.svg"
                     loading="lazy"
+              decoding="async"
                     alt="Better Flags | CiClO Flags"
                     style={{ width: "183px", height: "67px" }}
                   />
@@ -380,6 +391,7 @@ export default async function Home() {
                     <img
                       src="/images/BF-CiCLO_3.png"
                       loading="lazy"
+              decoding="async"
                       alt="Waving flag"
                       className="solution_banner"
                     />
@@ -394,13 +406,15 @@ export default async function Home() {
                       <strong>min biodegradation</strong> reached by CiCLO&reg; fabrics.
                     </p>
                   </div>
-                  <img src="/images/BF-CiCLO-Icon_16.svg" loading="lazy" alt="Better Flags" className="stat_ele-1" />
+                  <img src="/images/BF-CiCLO-Icon_16.svg" loading="lazy"
+              decoding="async" alt="Better Flags" className="stat_ele-1" />
                 </div>
                 <div className="solution_card is-2">
                   <div>
                     <img
                       src="/images/BF-CiCLO_4.png"
                       loading="lazy"
+              decoding="async"
                       alt="Underwater plastic debris"
                       className="solution_banner"
                     />
@@ -421,6 +435,7 @@ export default async function Home() {
                     <img
                       src="/images/BF-CiCLO_5.png"
                       loading="lazy"
+              decoding="async"
                       alt="Discarded plastic bottle"
                       className="solution_banner"
                     />
@@ -435,12 +450,14 @@ export default async function Home() {
                       plastic bottles = the yearly ocean microfiber load (weight equivalent).
                     </p>
                   </div>
-                  <img src="/images/BF-CiCLO-Icon_17.svg" loading="lazy" alt="Better Flags" className="stat_ele-1" />
+                  <img src="/images/BF-CiCLO-Icon_17.svg" loading="lazy"
+              decoding="async" alt="Better Flags" className="stat_ele-1" />
                 </div>
               </div>
             </div>
           </div>
-          <img src="/images/BF-CiCLO-Icon_11.svg" loading="lazy" alt="Better Flags" className="stats_ele" />
+          <img src="/images/BF-CiCLO-Icon_11.svg" loading="lazy"
+              decoding="async" alt="Better Flags" className="stats_ele" />
         </section>
 
         {/* CTA - 1% for the Planet */}
@@ -451,6 +468,7 @@ export default async function Home() {
                 <img
                   src="/images/BF-CiCLO_25.png"
                   loading="lazy"
+              decoding="async"
                   alt="1% for the Planet"
                   sizes="100vw"
                   srcSet="/images/BF-CiCLO_25-p-500.png 500w, /images/BF-CiCLO_25.png 520w"
@@ -630,6 +648,7 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               loading="lazy"
+              decoding="async"
               alt=""
               src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69076ac506c5bc0db3dc02c3_ic_baseline-plus.svg"
               className="faq_plus"
@@ -638,6 +657,7 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               loading="lazy"
+              decoding="async"
               alt=""
               src="https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/69076aaa65c1a1b4f9bb25df_ic_baseline-minus.svg"
               className="faq_minus"

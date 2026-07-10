@@ -13,6 +13,7 @@ export default function Footer() {
                 <img
                   src="/images/BF-CiCLO-Logo.svg"
                   loading="lazy"
+              decoding="async"
                   alt="Better Flags | CiClO Flags"
                 />
               </Link>
@@ -111,6 +112,7 @@ export default function Footer() {
                     <img
                       src="/images/BF-CiCLO_4.svg"
                       loading="lazy"
+              decoding="async"
                       alt=""
                     />
                   </div>
@@ -119,6 +121,7 @@ export default function Footer() {
               <img
                 src="/images/BF-CiCLO-Icon_13.svg"
                 loading="lazy"
+              decoding="async"
                 alt="Better Flags | CiClO Flags"
                 className="footer_ele"
               />

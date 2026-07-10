@@ -100,6 +100,7 @@ export default async function ReadyToBuy() {
                                   <img
                                     src={p.imageUrl}
                                     loading="lazy"
+              decoding="async"
                                     alt={p.name}
                                     className="stock_thumbnail"
                                   />
@@ -146,6 +147,7 @@ export default async function ReadyToBuy() {
                   alt="Better Flags | CiCLO Flags | Antigua and Barbuda flag waving on a flagpole against a clear blue sky."
                   sizes="(max-width: 520px) 100vw, 520px"
                   loading="lazy"
+              decoding="async"
                 />
               </div>
             </div>

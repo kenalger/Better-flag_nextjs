@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Navigation from "@/components/Navigation";
@@ -74,12 +75,16 @@ export default async function ProductDetail({
                 <div className="buy_banner">
                   <div className="buy_banner-wrapper">
                     {heroImage && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        loading="lazy"
+                      <Image
                         src={heroImage}
                         alt={product.name}
                         className="buy_img-banner"
+                        priority
+                        quality={90}
+                        width={720}
+                        height={720}
+                        sizes="(max-width: 991px) 100vw, 50vw"
+                        style={{ width: "100%", height: "auto" }}
                       />
                     )}
                   </div>
@@ -102,6 +107,7 @@ export default async function ProductDetail({
                           key={url}
                           src={url}
                           loading="lazy"
+              decoding="async"
                           alt=""
                           style={{ width: "calc(25% - 6px)", height: "auto" }}
                         />
@@ -210,6 +216,7 @@ export default async function ProductDetail({
                                   <img
                                     src={p.imageUrl}
                                     loading="lazy"
+              decoding="async"
                                     alt={p.name}
                                     className="stock_thumbnail"
                                   />

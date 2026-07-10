@@ -76,6 +76,13 @@ export default function CheckoutPage() {
   const [billing, setBilling] = useState<ShippingForm>(EMPTY_SHIPPING);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // `showErrors` flips true on the first submit attempt so every unmet
+  // requirement lights up at once; `touched` surfaces a field's error as soon
+  // as the user leaves it, even before they try to submit.
+  const [showErrors, setShowErrors] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const markTouched = (name: string) =>
+    setTouched((t) => (t[name] ? t : { ...t, [name]: true }));
 
   // ----- B2B / adaptive checkout (spec §1–§4) -----
   const [isBusiness, setIsBusiness] = useState(false);
@@ -202,6 +209,52 @@ export default function CheckoutPage() {
   const canSubmit =
     items.length > 0 && emailValid && termsOk && businessOk && !submitting;
 
+  // ----- Field-level validation (Phase 4) -----------------------------------
+  // A required text field is invalid when blank; email is invalid when it
+  // fails the format check. Each message only shows once the field is touched
+  // or a submit has been attempted, so the form isn't red on first render.
+  const requiredText = (v: string) => v.trim().length === 0;
+  const fieldErrors: Record<string, string | undefined> = {
+    email: !emailValid
+      ? email.trim().length === 0
+        ? "Enter your email address."
+        : "Enter a valid email address."
+      : undefined,
+    shipFullName: requiredText(shipping.fullName)
+      ? "Enter the recipient's full name."
+      : undefined,
+    shipStreet: requiredText(shipping.street)
+      ? "Enter the street address."
+      : undefined,
+    shipCity: requiredText(shipping.city) ? "Enter the city." : undefined,
+    shipZip: requiredText(shipping.zip)
+      ? "Enter the ZIP / postal code."
+      : undefined,
+    companyName:
+      isBusiness && requiredText(companyName)
+        ? "Enter the company name."
+        : undefined,
+  };
+  const showFieldError = (name: keyof typeof fieldErrors) =>
+    (showErrors || touched[name]) && fieldErrors[name]
+      ? fieldErrors[name]
+      : undefined;
+
+  // Outstanding-requirements checklist shown above the submit button — only
+  // the unmet items appear, so completing each one makes its line disappear.
+  const outstanding: string[] = [];
+  if (items.length === 0) outstanding.push("Add at least one item to your cart");
+  if (!emailValid) outstanding.push("Enter a valid email address");
+  if (requiredText(shipping.fullName)) outstanding.push("Add the shipping full name");
+  if (requiredText(shipping.street)) outstanding.push("Add the shipping street address");
+  if (requiredText(shipping.city)) outstanding.push("Add the shipping city");
+  if (requiredText(shipping.zip)) outstanding.push("Add the shipping ZIP / postal code");
+  if (isBusiness && requiredText(companyName))
+    outstanding.push("Add your company name");
+  if (!termsAccepted) outstanding.push("Accept the payment terms");
+  if (needsDdu && !dduAccepted)
+    outstanding.push("Acknowledge the DDU import-duties notice");
+
   // Shared checkout payload (spec §1–§4). The server re-validates the VAT number
   // via VIES before applying reverse charge — `vatValidated` here is advisory.
   const buildPayload = (payByInvoiceChoice: boolean) => ({
@@ -227,7 +280,10 @@ export default function CheckoutPage() {
   const placeOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) {
-      if (!emailValid) setError("Please enter a valid email.");
+      // Surface every unmet requirement + highlight the missing fields instead
+      // of failing silently on a dead button.
+      setShowErrors(true);
+      setError(null);
       return;
     }
     setSubmitting(true);
@@ -295,15 +351,19 @@ export default function CheckoutPage() {
                       title="Customer Info"
                       subtitle="* Required"
                     >
-                      <Field label="Email" required>
+                      <Field label="Email" required error={showFieldError("email")}>
                         <input
                           type="email"
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
+                          onBlur={() => markTouched("email")}
                           autoComplete="email"
                           placeholder="you@example.com"
-                          style={inputStyle}
+                          style={{
+                            ...inputStyle,
+                            ...(showFieldError("email") ? errorInputStyle : null),
+                          }}
                         />
                       </Field>
                     </FormCard>
@@ -327,14 +387,24 @@ export default function CheckoutPage() {
                       </label>
                       {isBusiness && (
                         <>
-                          <Field label="Company Name" required>
+                          <Field
+                            label="Company Name"
+                            required
+                            error={showFieldError("companyName")}
+                          >
                             <input
                               type="text"
                               required
                               value={companyName}
                               onChange={(e) => setCompanyName(e.target.value)}
+                              onBlur={() => markTouched("companyName")}
                               autoComplete="organization"
-                              style={inputStyle}
+                              style={{
+                                ...inputStyle,
+                                ...(showFieldError("companyName")
+                                  ? errorInputStyle
+                                  : null),
+                              }}
                             />
                           </Field>
                           <Field label="VAT / Tax Number">
@@ -372,7 +442,11 @@ export default function CheckoutPage() {
                       title="Shipping Address"
                       subtitle="* Required"
                     >
-                      <Field label="Full Name" required>
+                      <Field
+                        label="Full Name"
+                        required
+                        error={showFieldError("shipFullName")}
+                      >
                         <input
                           type="text"
                           required
@@ -380,11 +454,21 @@ export default function CheckoutPage() {
                           onChange={(e) =>
                             setShipping((s) => ({ ...s, fullName: e.target.value }))
                           }
+                          onBlur={() => markTouched("shipFullName")}
                           autoComplete="name"
-                          style={inputStyle}
+                          style={{
+                            ...inputStyle,
+                            ...(showFieldError("shipFullName")
+                              ? errorInputStyle
+                              : null),
+                          }}
                         />
                       </Field>
-                      <Field label="Street Address" required>
+                      <Field
+                        label="Street Address"
+                        required
+                        error={showFieldError("shipStreet")}
+                      >
                         <input
                           type="text"
                           required
@@ -392,12 +476,22 @@ export default function CheckoutPage() {
                           onChange={(e) =>
                             setShipping((s) => ({ ...s, street: e.target.value }))
                           }
+                          onBlur={() => markTouched("shipStreet")}
                           autoComplete="street-address"
-                          style={inputStyle}
+                          style={{
+                            ...inputStyle,
+                            ...(showFieldError("shipStreet")
+                              ? errorInputStyle
+                              : null),
+                          }}
                         />
                       </Field>
                       <div style={threeCol}>
-                        <Field label="City" required>
+                        <Field
+                          label="City"
+                          required
+                          error={showFieldError("shipCity")}
+                        >
                           <input
                             type="text"
                             required
@@ -405,8 +499,14 @@ export default function CheckoutPage() {
                             onChange={(e) =>
                               setShipping((s) => ({ ...s, city: e.target.value }))
                             }
+                            onBlur={() => markTouched("shipCity")}
                             autoComplete="address-level2"
-                            style={inputStyle}
+                            style={{
+                              ...inputStyle,
+                              ...(showFieldError("shipCity")
+                                ? errorInputStyle
+                                : null),
+                            }}
                           />
                         </Field>
                         <Field label="State/Province">
@@ -420,7 +520,11 @@ export default function CheckoutPage() {
                             style={inputStyle}
                           />
                         </Field>
-                        <Field label="Zip/Postal Code" required>
+                        <Field
+                          label="Zip/Postal Code"
+                          required
+                          error={showFieldError("shipZip")}
+                        >
                           <input
                             type="text"
                             required
@@ -428,8 +532,14 @@ export default function CheckoutPage() {
                             onChange={(e) =>
                               setShipping((s) => ({ ...s, zip: e.target.value }))
                             }
+                            onBlur={() => markTouched("shipZip")}
                             autoComplete="postal-code"
-                            style={inputStyle}
+                            style={{
+                              ...inputStyle,
+                              ...(showFieldError("shipZip")
+                                ? errorInputStyle
+                                : null),
+                            }}
                           />
                         </Field>
                       </div>
@@ -1039,13 +1149,66 @@ export default function CheckoutPage() {
                       )}
                     </div>
 
+                    {/* Outstanding-requirements checklist — explains exactly
+                        what's still needed instead of a silently-disabled
+                        button. Only unmet items show, so each one clears as
+                        it's completed. */}
+                    {outstanding.length > 0 && (
+                      <div
+                        aria-live="polite"
+                        style={{
+                          marginTop: 16,
+                          padding: 14,
+                          background: "#FBF8F2",
+                          border: "1px solid #e7e2da",
+                          borderRadius: 10,
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: "#2c2421",
+                            marginBottom: 8,
+                          }}
+                        >
+                          To place your order:
+                        </div>
+                        <ul
+                          style={{
+                            margin: 0,
+                            paddingLeft: 18,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 4,
+                          }}
+                        >
+                          {outstanding.map((item) => (
+                            <li
+                              key={item}
+                              style={{
+                                fontSize: 12.5,
+                                color: "#7e6f67",
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
                     {/* Single submit button for all three paths. Pay-now
                         redirects to the hosted Stripe Checkout page (spec §5) —
                         card details are collected there, so nothing sensitive
-                        (and no publishable key) lives in the browser. */}
+                        (and no publishable key) lives in the browser. Kept
+                        clickable when requirements are unmet so a submit attempt
+                        surfaces the checklist + field errors (see placeOrder). */}
                     <button
                       type="submit"
-                      disabled={!canSubmit}
+                      disabled={submitting}
+                      aria-disabled={!canSubmit}
                       style={{
                         width: "100%",
                         background: canSubmit
@@ -1058,7 +1221,7 @@ export default function CheckoutPage() {
                         borderRadius: 10,
                         border: "none",
                         fontWeight: 700,
-                        cursor: canSubmit ? "pointer" : "not-allowed",
+                        cursor: submitting ? "not-allowed" : "pointer",
                         fontFamily: "inherit",
                         fontSize: 14,
                         marginTop: 16,
@@ -1092,6 +1255,8 @@ export default function CheckoutPage() {
                     )}
                     {error && (
                       <p
+                        role="alert"
+                        aria-live="polite"
                         style={{
                           fontSize: 12,
                           color: "#c0392b",
@@ -1181,10 +1346,12 @@ function FormCard({
 function Field({
   label,
   required,
+  error,
   children,
 }: {
   label: string;
   required?: boolean;
+  error?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -1194,9 +1361,19 @@ function Field({
         {required && <span style={{ color: "#FF5F2A" }}> *</span>}
       </span>
       {children}
+      {error && (
+        <span style={{ fontSize: 11.5, color: "#c0392b", lineHeight: 1.3 }}>
+          {error}
+        </span>
+      )}
     </label>
   );
 }
+
+const errorInputStyle: React.CSSProperties = {
+  borderColor: "#c0392b",
+  boxShadow: "0 0 0 1px #c0392b",
+};
 
 function VatStatusNote({
   status,

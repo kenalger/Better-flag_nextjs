@@ -70,6 +70,10 @@ export type RectConfig = {
   finishing: RectFinishing[];
   resolveRoute(material: string | null, deliveryId: string | null): string | null;
   toSize(raw: string | null | undefined): string | null;
+  /** Size ids the given route actually carries (a subset of `sizes`). Drives
+   *  the Step "Select Size" gating in Configurator.tsx — e.g. the mast overseas
+   *  (India) Hemptex route offers only 2 of the 6 sizes. */
+  sizesFor(route: string): string[];
   tierPrice(route: string, size: string, qty: number): number | null;
   skuFor(route: string, size: string): string | null;
   weightFor(route: string, size: string): number | null;
@@ -95,6 +99,7 @@ const MAST_CONFIG: RectConfig = {
   finishing: MAST_FINISHING,
   resolveRoute: (m, d) => resolveMastRoute(m, d),
   toSize: (raw) => toMastSize(raw),
+  sizesFor: (r) => Object.keys(MAST_SKUS[r as keyof typeof MAST_SKUS] ?? {}),
   tierPrice: (r, s, q) =>
     mastTierPrice(r as Parameters<typeof mastTierPrice>[0], s as Parameters<typeof mastTierPrice>[1], q),
   skuFor: (r, s) =>
@@ -116,6 +121,7 @@ const VERTICAL_CONFIG: RectConfig = {
   finishing: [],
   resolveRoute: (m, d) => resolveVerticalRoute(m, d),
   toSize: (raw) => toVerticalSize(raw),
+  sizesFor: (r) => Object.keys(VERTICAL_SKUS[r as keyof typeof VERTICAL_SKUS] ?? {}),
   tierPrice: (r, s, q) =>
     verticalTierPrice(
       r as Parameters<typeof verticalTierPrice>[0],

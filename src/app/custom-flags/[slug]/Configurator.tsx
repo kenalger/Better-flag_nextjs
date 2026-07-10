@@ -234,16 +234,44 @@ export default function Configurator({
         });
     };
 
+    // ----- Step "Select Size" route-gating (rect flags) ----------------------
+    //  A production route only carries the sizes priced for it in the spec
+    //  (e.g. mast overseas/India Hemptex offers just 100×150 and 150×225 of the
+    //  6 sizes). Hide the sizes a route can't fulfil so the customer can't pick
+    //  a size that yields no price / an unclickable tier. Show every size until
+    //  a route is resolved. Driven entirely by rect.sizesFor(route) — no
+    //  slug-specific logic. Clears a now-invalid selected size so pricing falls
+    //  back to "—" instead of stranding a stale, unpriced selection.
+    const syncSizes = (route: string | null) => {
+      if (!rect) return;
+      const allowed = route ? new Set(rect.sizesFor(route)) : null;
+      root!
+        .querySelectorAll<HTMLElement>('.spec-option[data-fc-type="size"]')
+        .forEach((card) => {
+          const sizeId = card.getAttribute("data-fc-id");
+          // Before a route is resolved (allowed === null) keep every size shown.
+          const gatedOut = !!allowed && !!sizeId && !allowed.has(sizeId);
+          card.style.display = gatedOut ? "none" : "";
+          if (gatedOut && card.classList.contains("selected")) {
+            card.classList.remove("selected");
+          }
+        });
+    };
+
     const syncPrices = () => {
       // ----- Rectangular-flag branch: size + route (no model), route-aware ---
       if (rect) {
+        const materialId = readSelectedAttr(".material-option", "data-fc-id");
+        const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
+        const route = rect.resolveRoute(materialId, deliveryId);
+        // Gate the size cards to the resolved route BEFORE reading the selected
+        // size — an invalidated size gets deselected here so pricing recomputes
+        // against a valid (or empty) selection.
+        syncSizes(route);
         // Re-gate the Finishing options on every size/route change (this branch
         // runs on mount and via the .spec-option sync triggers below).
         syncFinishing();
-        const materialId = readSelectedAttr(".material-option", "data-fc-id");
-        const deliveryId = readSelectedAttr(".bf-dopt", "data-fc-id");
         const sizeId = readSelectedAttr(".spec-option", "data-fc-id");
-        const route = rect.resolveRoute(materialId, deliveryId);
         const sizeKey = rect.toSize(sizeId);
         const ready = !!(route && sizeKey);
         // Most routes use the standard ladder; a route flagged as the alt route

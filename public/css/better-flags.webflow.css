@@ -2047,7 +2047,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980dace94e3df928a77d0_SpaceGrotesk-Regular.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-Regular.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980dace94e3df928a77d0_SpaceGrotesk-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -2055,7 +2056,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980dac027b2cb88945e7e_SpaceGrotesk-Light.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-Light.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980dac027b2cb88945e7e_SpaceGrotesk-Light.ttf") format("truetype");
   font-weight: 300;
   font-style: normal;
   font-display: swap;
@@ -2063,7 +2065,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980daabadee97444296c9_SpaceGrotesk-Bold.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-Bold.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980daabadee97444296c9_SpaceGrotesk-Bold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -2071,7 +2074,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980da7cab858de659f586_SpaceGrotesk-SemiBold.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-SemiBold.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980da7cab858de659f586_SpaceGrotesk-SemiBold.ttf") format("truetype");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
@@ -2079,7 +2083,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk Variablefont Wght;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980d4f26c7f073523415d_SpaceGrotesk-VariableFont_wght.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-VariableFont_wght.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980d4f26c7f073523415d_SpaceGrotesk-VariableFont_wght.ttf") format("truetype");
   font-weight: 300 700;
   font-style: normal;
   font-display: swap;
@@ -2087,7 +2092,8 @@ textarea.w-input, textarea.w-select {
 
 @font-face {
   font-family: Spacegrotesk;
-  src: url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980da08dd6bcf0687db3c_SpaceGrotesk-Medium.ttf") format("truetype");
+  src: url("/fonts/SpaceGrotesk-Medium.woff2") format("woff2"),
+    url("https://cdn.prod.website-files.com/69071a748be5e6bc17b6eb12/698980da08dd6bcf0687db3c_SpaceGrotesk-Medium.ttf") format("truetype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;

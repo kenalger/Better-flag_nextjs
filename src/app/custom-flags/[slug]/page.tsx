@@ -265,6 +265,14 @@ export default async function CustomFlagDetail({
 
   return (
     <div className="page-wrapper">
+      {/* Preload the initial configurator hero image (LCP). The image itself
+          renders as a CSS background on `.image-container` because the
+          Configurator swaps that background when the shopper clicks a gallery
+          thumbnail — so it can't be a `next/image`, but a high-priority
+          preload still lets the browser fetch it during first paint. */}
+      {heroImage && (
+        <link rel="preload" as="image" href={heroImage} fetchPriority="high" />
+      )}
       <div className="global-styles w-embed" />
       <Navigation />
       <main className="main-wrapper">
@@ -279,6 +287,7 @@ export default async function CustomFlagDetail({
                       <img
                         src={breadcrumbIcon}
                         loading="lazy"
+              decoding="async"
                         alt={flag.name}
                         className="banner-image"
                       />
@@ -333,6 +342,7 @@ export default async function CustomFlagDetail({
                                       <img
                                         src={url}
                                         loading="lazy"
+              decoding="async"
                                         alt=""
                                         className="image-3"
                                       />
@@ -351,6 +361,7 @@ export default async function CustomFlagDetail({
                           <img
                             src={ICONS.microplastic}
                             loading="lazy"
+              decoding="async"
                             alt=""
                           />
                           <div className="text-block-3">Microplastic-Free</div>
@@ -398,7 +409,8 @@ export default async function CustomFlagDetail({
                           ].map((tag) => (
                             <div key={tag.name} className="tag-box">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={tag.icon} loading="lazy" alt="" />
+                              <img src={tag.icon} loading="lazy"
+              decoding="async" alt="" />
                               <div className="tag-name">
                                 <strong>{tag.name}</strong>
                               </div>
@@ -434,6 +446,7 @@ export default async function CustomFlagDetail({
                                     <img
                                       src={m.imageUrl ?? ICONS.sizeDefault}
                                       loading="lazy"
+              decoding="async"
                                       alt={m.title ?? m.name}
                                       className="sizeimage"
                                     />
@@ -476,6 +489,7 @@ export default async function CustomFlagDetail({
                                   src="/images/material-hemptex.png"
                                   alt=""
                                   loading="lazy"
+              decoding="async"
                                   className="material-image"
                                 />
                                 <div className="material-body">
@@ -512,6 +526,7 @@ export default async function CustomFlagDetail({
                                   src="/images/material-ciclo.png"
                                   alt=""
                                   loading="lazy"
+              decoding="async"
                                   className="material-image"
                                 />
                                 <div className="material-body">
@@ -634,6 +649,7 @@ export default async function CustomFlagDetail({
                                     <img
                                       src={ICONS.sizeDefault}
                                       loading="lazy"
+              decoding="async"
                                       alt={`${s} cm`}
                                       className="sizeimage"
                                     />
@@ -672,6 +688,7 @@ export default async function CustomFlagDetail({
                                       <img
                                         src={s.imageUrl ?? ICONS.sizeDefault}
                                         loading="lazy"
+              decoding="async"
                                         alt={s.name}
                                         className="sizeimage"
                                       />
@@ -750,6 +767,7 @@ export default async function CustomFlagDetail({
                                             <img
                                               src={p.tagImageUrl}
                                               loading="lazy"
+              decoding="async"
                                               alt=""
                                               className="image-6"
                                             />
@@ -785,6 +803,7 @@ export default async function CustomFlagDetail({
                                 <img
                                   src={ICONS.customQty}
                                   loading="lazy"
+              decoding="async"
                                   alt=""
                                 />
                                 <div className="text-block-18">
@@ -817,6 +836,7 @@ export default async function CustomFlagDetail({
                                 <img
                                   src={ICONS.enterprise}
                                   loading="lazy"
+              decoding="async"
                                   alt=""
                                 />
                                 <div>
@@ -865,6 +885,7 @@ export default async function CustomFlagDetail({
                                     <img
                                       src={ICONS.configDefault}
                                       loading="lazy"
+              decoding="async"
                                       alt={c.name}
                                       className="image"
                                     />
@@ -914,6 +935,7 @@ export default async function CustomFlagDetail({
                                     <img
                                       src={ICONS.configDefault}
                                       loading="lazy"
+              decoding="async"
                                       alt={c.name}
                                       className="image"
                                     />
@@ -960,6 +982,7 @@ export default async function CustomFlagDetail({
                                       <img
                                         src={c.imageUrl ?? ICONS.configDefault}
                                         loading="lazy"
+              decoding="async"
                                         alt={c.title ?? c.name}
                                         className="image"
                                       />
@@ -1155,6 +1178,7 @@ export default async function CustomFlagDetail({
                               <img
                                 src={ICONS.designHire}
                                 loading="lazy"
+              decoding="async"
                                 alt=""
                                 className="image-5"
                               />
@@ -1199,6 +1223,7 @@ export default async function CustomFlagDetail({
                             <img
                               src={m.image}
                               loading="lazy"
+              decoding="async"
                               alt={m.title}
                               className="material_img"
                             />
@@ -1246,6 +1271,7 @@ export default async function CustomFlagDetail({
                               <img
                                 src={featureIcon(f.label)}
                                 loading="lazy"
+              decoding="async"
                                 alt=""
                               />
                               <div className="text-block-29">
@@ -1269,7 +1295,8 @@ export default async function CustomFlagDetail({
                       <div className="show-detail">
                         <div className="div-block-12">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={ICONS.shipping} loading="lazy" alt="" />
+                          <img src={ICONS.shipping} loading="lazy"
+              decoding="async" alt="" />
                           <div className="text-block-26">Shipping</div>
                         </div>
                         <div className="toggle-box">
@@ -1297,7 +1324,8 @@ export default async function CustomFlagDetail({
                       <div className="show-detail">
                         <div className="div-block-12">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={ICONS.returns} loading="lazy" alt="" />
+                          <img src={ICONS.returns} loading="lazy"
+              decoding="async" alt="" />
                           <div className="text-block-26">Returns</div>
                         </div>
                         <div className="toggle-box">
@@ -1346,6 +1374,7 @@ export default async function CustomFlagDetail({
                               <img
                                 src={ICONS.faqPlus}
                                 loading="lazy"
+              decoding="async"
                                 alt=""
                                 className="faq_plus"
                                 style={{ opacity: 1 }}
@@ -1354,6 +1383,7 @@ export default async function CustomFlagDetail({
                               <img
                                 src={ICONS.faqMinus}
                                 loading="lazy"
+              decoding="async"
                                 alt=""
                                 className="faq_minus"
                                 style={{ opacity: 0 }}

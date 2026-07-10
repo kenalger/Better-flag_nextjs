@@ -19,15 +19,24 @@ const ALLOWED_DESIGN_TYPES = new Set([
 ]);
 const MAX_DESIGN_BYTES = 80 * 1024 * 1024; // 80 MB per Intervlag spec
 
+// Module-level guard: the listBuckets/createBucket round-trip only needs to run
+// once per server process, not on every upload. Set after the first ensure so
+// subsequent requests skip the extra Storage call. Behavior is otherwise
+// identical (the bucket is created public with the same size limit).
+let bucketEnsured = false;
+
 async function ensureBucket(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
 ) {
+  if (bucketEnsured) return;
   const { data: buckets } = await supabase.storage.listBuckets();
-  if (buckets?.some((b) => b.name === DESIGN_BUCKET)) return;
-  await supabase.storage.createBucket(DESIGN_BUCKET, {
-    public: true,
-    fileSizeLimit: MAX_DESIGN_BYTES,
-  });
+  if (!buckets?.some((b) => b.name === DESIGN_BUCKET)) {
+    await supabase.storage.createBucket(DESIGN_BUCKET, {
+      public: true,
+      fileSizeLimit: MAX_DESIGN_BYTES,
+    });
+  }
+  bucketEnsured = true;
 }
 
 export async function POST(request: Request) {

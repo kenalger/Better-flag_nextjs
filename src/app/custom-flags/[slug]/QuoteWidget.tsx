@@ -702,6 +702,8 @@ export default function QuoteWidget({
 
         {submitMessage && !modalOpen && (
           <div
+            role="alert"
+            aria-live="polite"
             style={{
               position: "absolute",
               bottom: "100%",
@@ -995,6 +997,8 @@ export default function QuoteWidget({
                   </div>
                   {submitMessage && (
                     <div
+                      role="alert"
+                      aria-live="polite"
                       style={{
                         marginTop: 12,
                         fontSize: 13,

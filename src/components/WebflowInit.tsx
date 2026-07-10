@@ -69,17 +69,33 @@ export default function WebflowInit() {
       }
       setIcons(faq, !isOpen);
     };
-    document.addEventListener("click", onFaqClick);
+    // FAQ toggle never calls preventDefault → mark passive so the browser can
+    // dispatch the click without waiting on this handler.
+    document.addEventListener("click", onFaqClick, { passive: true });
 
-    // 3. Button hover effects
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // 3. Button hover effects — passive: these listeners only set a style, they
+    //    never preventDefault.
     document.querySelectorAll(".button").forEach((btn) => {
       const overlay = btn.querySelector(".btn_overlay") as HTMLElement;
       if (!overlay) return;
-      btn.addEventListener("mouseenter", () => { overlay.style.transform = "translateY(0%)"; });
-      btn.addEventListener("mouseleave", () => { overlay.style.transform = "translateY(100%)"; });
+      btn.addEventListener(
+        "mouseenter",
+        () => { overlay.style.transform = "translateY(0%)"; },
+        { passive: true },
+      );
+      btn.addEventListener(
+        "mouseleave",
+        () => { overlay.style.transform = "translateY(100%)"; },
+        { passive: true },
+      );
     });
 
-    // 4. Counter animation
+    // 4. Counter animation — skipped entirely under reduced motion (the final
+    //    value is set immediately instead of counting up).
     const counterObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -87,6 +103,11 @@ export default function WebflowInit() {
             const el = entry.target as HTMLElement;
             const target = parseInt(el.textContent || "0", 10);
             if (isNaN(target)) return;
+            if (reduceMotion) {
+              el.textContent = target.toString();
+              counterObserver.unobserve(el);
+              return;
+            }
             let current = 0;
             const step = target / (1000 / 16);
             const animate = () => {

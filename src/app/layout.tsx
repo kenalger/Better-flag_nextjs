@@ -45,7 +45,19 @@ export default function RootLayout({
           rel="stylesheet"
           type="text/css"
         />
-        <link href="https://fonts.googleapis.com" rel="preconnect" />
+        {/* Self-hosted Spacegrotesk (primary font) — preload the Regular face
+            so first paint doesn't wait on the CSS-triggered @font-face fetch.
+            See public/css/better-flags.webflow.css. */}
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href="/fonts/SpaceGrotesk-Regular.woff2"
+          crossOrigin="anonymous"
+        />
+        {/* Only Manrope + Montserrat are actually used from Google Fonts (Inter
+            is unused). Loaded via a single non-blocking CSS2 <link> with
+            display=swap instead of the render-blocking WebFont.load JS. */}
         <link
           href="https://fonts.gstatic.com"
           rel="preconnect"
@@ -53,15 +65,12 @@ export default function RootLayout({
         />
         <link
           rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Montserrat:wght@400;700&display=swap"
+        />
+        <link
+          rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css"
         />
-        <Script
-          src="https://ajax.googleapis.com/ajax/libs/webfont/1.6.26/webfont.js"
-          strategy="beforeInteractive"
-        />
-        <Script id="webfont-loader" strategy="beforeInteractive">
-          {`WebFont.load({google:{families:["Montserrat:100,100italic,200,200italic,300,300italic,400,400italic,500,500italic,600,600italic,700,700italic,800,800italic,900,900italic","Inter:300,400,500,600,700","Manrope:300,400,500,600,700"]}});`}
-        </Script>
       </head>
       <body>
         {children}

@@ -1,5 +1,19 @@
 /* Supplements the Webflow CSS - no conflicting overrides */
 
+/* Respect the OS "reduce motion" setting. Neutralizes our own transitions +
+   keyframe animations (qw-rise, marquee, spin, hover transforms) and the
+   Webflow IX2 entrance animations for users who opt out. Standard reset. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Hero "scroll more" badge: outer scalloped ring spins clockwise,
    inner arrow ring spins counter-clockwise. The middle "SCROLL MORE"
    text stays still. */

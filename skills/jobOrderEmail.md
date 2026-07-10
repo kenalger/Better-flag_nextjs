@@ -24,7 +24,7 @@ unrelated refactors, TypeScript, stop and ask on ambiguity.
 | --- | --- | --- |
 | 1 | **FROM address** | `contact@betterflags.eu` (owner's verified domain) |
 | 2 | **Email transport** | **Resend** (`resend` npm pkg, `RESEND_API_KEY` env var). DNS verification of `betterflags.eu` happens on resend.com → Domains. If the key is unset, `sendEmail()` logs and returns ok so dev environments stay unblocked. |
-| 3 | **Production recipient** | `okapokafernado@gmail.com` — single address for **all** production routes for now. Hemptex vs CiCLO China/NL split deferred. |
+| 3 | **Production recipient** | **Route-driven (2026-07-08).** Resolved per fulfillment route via `routeRecipient()` in `src/lib/fulfillment-routes.ts`: `HEMPTEX_NL_EMAIL` (R1) / `INTERVLAG_ORDER_EMAIL` (R4) / `CICLO_CN_EMAIL` (R5), each falling back to optional `PRODUCTION_EMAIL`. The old single `okapokafernado@gmail.com` catch-all was REMOVED — no hardcoded default; an unconfigured route SKIPS the send (logged). |
 | 4 | **Job Order trigger** | After `checkout.session.completed` → status `paid`, AND the order contains at least one `custom` line. Pure RTB orders do not send a Job Order. |
 | 5 | **PO Number** | Reuses `stripe_orders.reference` (e.g. `BF-LZ12-AB3CDE`) — no separate counter. |
 | 6 | **Job Order content** | HTML body in `renderJobOrder()` — mirrors PDF field set (Production Details + Shipping & Contact Info + Line Items table + Important Production Notes). No PDF attachment in this PR. |
@@ -100,7 +100,7 @@ unrelated refactors, TypeScript, stop and ask on ambiguity.
        └─ stripe.checkout.sessions.create (single line = total)
   └─ Stripe Checkout (hosted)
   └─ /order/success
-  └─ webhook: status → paid → sendJobOrderEmail(okapokafernado@gmail.com)
+  └─ webhook: status → paid → sendJobOrderEmail(→ route recipient env)
 ```
 
 ---
