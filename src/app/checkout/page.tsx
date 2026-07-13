@@ -986,7 +986,7 @@ export default function CheckoutPage() {
                       )}
                       {totals.orderFee > 0 && (
                         <TotalsRow
-                          label="Order costs"
+                          label="Custom costs"
                           value={formatPrice(totals.orderFee, currency)}
                         />
                       )}

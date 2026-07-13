@@ -17,7 +17,6 @@ import { resolveTax, type TaxResult } from "@/lib/tax-resolver";
 import { ORDER_FEE_CENTS } from "@/lib/pricing-modules";
 import { validateEuVat } from "@/lib/vies";
 import {
-  sendInvoiceEmail,
   dueDatePlus14,
   nextProvisionalInvoiceNumber,
   BETTER_FLAGS_IBAN,
@@ -161,7 +160,7 @@ type ItemSnapshot =
       design: CustomClientItem["design"];
       imageUrl: string | null;
     }
-  // Flat, order-level "Order costs" fee (spec §18). Persisted as a pseudo-line
+  // Flat, order-level "Custom costs" fee (spec §18). Persisted as a pseudo-line
   // (like vat_meta / ship_to) so downstream receipts/invoices can itemise it.
   // Product-row renderers filter by `kind === "rtb" | "custom"`, so this kind is
   // ignored there and only surfaces where the breakdown is rendered.
@@ -412,7 +411,7 @@ export async function POST(request: Request) {
     });
   }
 
-  // ----- Order costs fee (spec §18) — flat, once per order, whenever the cart
+  // ----- Custom costs fee (spec §18) — flat, once per order, whenever the cart
   // has ≥1 custom line. Added to the ex-VAT base BEFORE shipping + VAT so VAT is
   // charged on it and it flows into grandTotalCents. Order-level, not per-line:
   // it never touches a custom line's unitPrice or totals. Persisted as an
@@ -428,7 +427,7 @@ export async function POST(request: Request) {
       quantity: 1,
       price_data: {
         currency: lineCurrency,
-        product_data: { name: "Order costs" },
+        product_data: { name: "Custom costs" },
         unit_amount: ORDER_FEE_CENTS,
       },
     });
@@ -612,29 +611,59 @@ export async function POST(request: Request) {
     }
 
     if (customerEmail) {
-      await sendInvoiceEmail({
-        order: {
+      // Rich, branded receipt (same look as the paid-order email), adapted for
+      // an unpaid invoice: the Moneybird INVOICE PDF is attached in `due` state
+      // (as before) AND a "Payment due" callout (amount, due date, pay link,
+      // IBAN) is rendered via `invoicePayment`. Best-effort — never blocks.
+      const countryName =
+        ALLOWED_COUNTRIES.find((c) => c.code === (invAddr.country ?? countryCode))
+          ?.name ??
+        (invAddr.country ?? countryCode);
+      const shipTo = [
+        companyName ?? invAddr.fullName,
+        invAddr.street,
+        [invAddr.city, invAddr.state, invAddr.zip].filter(Boolean).join(", "),
+        countryName,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      try {
+        await sendCustomerInvoiceEmail({
           reference,
-          quoteNumber: invoiceNumber,
-          items: invoiceItems,
+          customerEmail,
+          customerName: addr.fullName ?? null,
+          shipTo,
+          items: invoiceItems as unknown as InvoiceSnapshotItem[],
           currency,
-          customer_name: addr.fullName ?? null,
-          customer_email: customerEmail,
-          amount_total_cents: grandTotalCents,
-          created_at: now.toISOString(),
-        },
-        customerEmail,
-        customerName: addr.fullName ?? null,
-        invoiceNumber,
-        amountTotal: grandTotalCents / 100,
-        currency,
-        paymentState: {
-          kind: "due",
-          dueDate: due.label,
-          payLink,
-          iban: BETTER_FLAGS_IBAN,
-        },
-      });
+          totalCents: grandTotalCents,
+          shippingCents,
+          shippingKind: shippingQuote.kind,
+          zone,
+          totalWeightGrams,
+          siteUrl: new URL(request.url).origin,
+          invoice: {
+            number: invoiceNumber,
+            paymentState: {
+              kind: "due",
+              dueDate: due.label,
+              payLink,
+              iban: BETTER_FLAGS_IBAN,
+            },
+          },
+          invoicePayment: {
+            invoiceNumber,
+            amountDue: grandTotalCents / 100,
+            dueDateLabel: due.label,
+            payLink,
+            iban: BETTER_FLAGS_IBAN,
+          },
+        });
+      } catch (err) {
+        console.error(
+          `[invoice] customer invoice email failed for ${reference}:`,
+          err,
+        );
+      }
     }
 
     return NextResponse.json({

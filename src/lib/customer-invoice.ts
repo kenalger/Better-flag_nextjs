@@ -72,7 +72,7 @@ type CustomSnapshot = {
   };
 };
 
-// Flat "Order costs" fee pseudo-line (spec §18). Not a product row — it is
+// Flat "Custom costs" fee pseudo-line (spec §18). Not a product row — it is
 // rendered as its own summary row, never in the line list.
 type OrderFeeSnapshot = {
   kind: "order_fee";
@@ -110,8 +110,10 @@ function customWeightLabel(item: CustomSnapshot): string | null {
 function buildInvoiceLines(items: InvoiceSnapshotItem[]): InvoiceLine[] {
   const lines: InvoiceLine[] = [];
   for (const item of items) {
-    // The order-costs fee is an order-level summary row, not a product line.
-    if (item.kind === "order_fee") continue;
+    // Only product rows become invoice lines. Order-level pseudo-lines
+    // (order_fee, and — when a full invoice snapshot is passed — ship_to /
+    // vat_meta / checkout_meta) are handled elsewhere or ignored here.
+    if (item.kind !== "rtb" && item.kind !== "custom") continue;
     const qty = Math.max(1, Math.floor(item.quantity));
     const lineTotal = (item.unitAmount * qty) / 100;
     if (item.kind === "rtb") {
@@ -206,6 +208,10 @@ export async function sendCustomerInvoiceEmail(args: {
   /** Business orders (spec §7): when set, attach the Moneybird INVOICE PDF in
    *  this payment state INSTEAD of the purple receipt PDF. */
   invoice?: { number: string; paymentState: PaymentState } | null;
+  /** Pay-by-invoice (spec §5): when set, this receipt is an UNPAID invoice —
+   *  renders a "Payment due" callout (amount due, due date, pay link, IBAN) and
+   *  switches the subject to the invoice wording. Absent on paid receipts. */
+  invoicePayment?: CustomerInvoiceInput["invoicePayment"];
 }) {
   if (!args.customerEmail) {
     console.warn(
@@ -271,6 +277,7 @@ export async function sendCustomerInvoiceEmail(args: {
     logoUrl,
     trackingUrl: args.trackingUrl ?? null,
     trackingCarrier: args.trackingCarrier ?? null,
+    invoicePayment: args.invoicePayment ?? null,
   };
 
   const { subject, html } = renderCustomerInvoice(input);

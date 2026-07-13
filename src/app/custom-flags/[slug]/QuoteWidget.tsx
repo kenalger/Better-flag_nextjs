@@ -158,6 +158,25 @@ export default function QuoteWidget({
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [designFile, setDesignFile] = useState<File | null>(null);
+  // Object URL for rendering a live thumbnail of a selected raster design file
+  // (PNG/JPG). Null for non-previewable formats (PDF/AI/EPS) or no file.
+  // Created + revoked in an effect keyed on the file so we never leak URLs.
+  const [designPreviewUrl, setDesignPreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!designFile || !designFile.type.startsWith("image/")) {
+      setDesignPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(designFile);
+    setDesignPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [designFile]);
+  // Uppercase extension label for the non-image thumbnail placeholder badge.
+  const designExtension = useMemo(() => {
+    if (!designFile) return "";
+    const dot = designFile.name.lastIndexOf(".");
+    return dot >= 0 ? designFile.name.slice(dot + 1).toUpperCase() : "FILE";
+  }, [designFile]);
 
   // Which configurator steps this flag actually offers — so we only require a
   // selection for steps that are rendered (a flag with no configurations
@@ -961,7 +980,7 @@ export default function QuoteWidget({
                   </label>
                   <label className="upload-file" style={{ cursor: "pointer" }}>
                     <div className="uploaded-file">
-                      {designFile?.name ?? "Click to upload design file"}
+                      {designFile ? "Change file" : "Click to upload design file"}
                     </div>
                     <input
                       id="qw-design"
@@ -974,6 +993,91 @@ export default function QuoteWidget({
                       }
                     />
                   </label>
+                  {designFile && (
+                    // Selected-file preview — mirrors the accessory thumbnail
+                    // treatment (50×50, #fff bg, 6px radius, contain). Raster
+                    // files render a live image; PDF/AI/EPS show an extension
+                    // badge in the same slot.
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        marginTop: 10,
+                      }}
+                    >
+                      {designPreviewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={designPreviewUrl}
+                          alt={designFile.name}
+                          width={50}
+                          height={50}
+                          className="accessories-image-selected"
+                          style={{
+                            background: "#fff",
+                            borderRadius: 6,
+                            objectFit: "contain",
+                            flex: "none",
+                          }}
+                        />
+                      ) : (
+                        <div
+                          aria-hidden
+                          style={{
+                            width: 50,
+                            height: 50,
+                            background: "#fff",
+                            borderRadius: 6,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: 11,
+                            fontWeight: 700,
+                            letterSpacing: "0.02em",
+                            color: "#5757db",
+                            flex: "none",
+                          }}
+                        >
+                          {designExtension}
+                        </div>
+                      )}
+                      <div
+                        style={{
+                          minWidth: 0,
+                          flex: 1,
+                          fontSize: 14,
+                          color: "#111",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={designFile.name}
+                      >
+                        {designFile.name}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Remove design file"
+                        title="Remove design file"
+                        onClick={() => setDesignFile(null)}
+                        style={{
+                          flex: "none",
+                          width: 24,
+                          height: 24,
+                          borderRadius: 12,
+                          border: "none",
+                          background: "rgba(255,255,255,0.15)",
+                          color: "#fff",
+                          fontSize: 14,
+                          lineHeight: 1,
+                          cursor: "pointer",
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
                   <div className="text-block-38">
                     Accepted formats: PDF, AI, EPS, PNG, JPG. You can also
                     upload later when checking out.

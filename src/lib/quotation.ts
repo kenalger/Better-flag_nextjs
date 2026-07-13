@@ -158,7 +158,7 @@ export function buildQuotationInput(order: QuotationOrder): QuotationInput {
     if (cents > 0) {
       lines.push({
         quantity: 1,
-        description: "Order costs",
+        description: "Custom costs",
         unitPrice: cents / 100,
         lineTotal: cents / 100,
         vatLabel: vatLabelForLines,

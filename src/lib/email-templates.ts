@@ -82,7 +82,7 @@ export type CustomerInvoiceInput = {
   currency: string;
   lines: InvoiceLine[];
   itemsSubtotal: number;     // euros
-  orderFee?: number | null;  // euros — flat "Order costs" fee (§18); null/0 when no custom lines
+  orderFee?: number | null;  // euros — flat "Custom costs" fee (§18); null/0 when no custom lines
   cartWeightLabel: string;   // "1 kg" / "0 g"
   shippingLabel: string;     // "Shipping (Zone 2 — EU)"
   shippingValue: string;     // "€10.00" / "Carrier rate — billed after order"
@@ -90,6 +90,16 @@ export type CustomerInvoiceInput = {
   logoUrl: string;           // absolute URL to the white Better Flags logo
   trackingUrl?: string | null;     // shipment tracking link (rendered only when present)
   trackingCarrier?: string | null; // e.g. "PostNL", "DHL" — shown beside the track button
+  // Pay-by-invoice (spec §5): when set, this receipt is an UNPAID invoice — render
+  // a "Payment due" callout (amount due, 14-day due date, Pay-online button, IBAN)
+  // and switch the subject to the invoice wording. Absent/null on paid receipts.
+  invoicePayment?: {
+    invoiceNumber: string;
+    amountDue: number;        // euros
+    dueDateLabel: string;     // dd-mm-yyyy (14 days)
+    payLink?: string | null;  // Stripe Payment Link URL
+    iban: string;
+  } | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -515,6 +525,39 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
     </td></tr>`
     : "";
 
+  // Payment-due callout (spec §5) — shown only for unpaid pay-by-invoice sends.
+  // Mirrors the styling in invoice-issue.ts (accent button + muted text) so the
+  // ask stays on-brand. Sits between the purple summary and the "Need a hand?"
+  // block.
+  const pay = input.invoicePayment ?? null;
+  const paymentDueBlock = pay
+    ? `
+    <tr><td style="padding:8px 28px 14px;">
+      <div style="background:${EMAIL_PALETTE.warningBg};border:1px solid ${EMAIL_PALETTE.warningBorder};border-radius:12px;padding:18px 20px;">
+        <div style="font-weight:800;font-size:15px;color:${EMAIL_PALETTE.ink};margin-bottom:8px;">Payment due</div>
+        <p style="margin:0 0 12px;color:${EMAIL_PALETTE.muted};font-size:14px;line-height:1.6;">
+          Amount due <strong style="color:${EMAIL_PALETTE.ink};">${escapeHtml(
+            eur(pay.amountDue, currency),
+          )}</strong>, payable by
+          <strong style="color:${EMAIL_PALETTE.ink};">${escapeHtml(pay.dueDateLabel)}</strong> (14 days).
+        </p>
+        ${
+          pay.payLink
+            ? `<p style="margin:0 0 14px;"><a href="${escapeHtml(pay.payLink)}"
+                 style="display:inline-block;padding:12px 18px;background:${EMAIL_PALETTE.accent};color:#ffffff;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none;">Pay online</a></p>`
+            : ""
+        }
+        <p style="margin:0;color:${EMAIL_PALETTE.muted};font-size:13px;line-height:1.6;">
+          Or pay by bank transfer to IBAN <strong style="color:${EMAIL_PALETTE.ink};">${escapeHtml(
+            pay.iban,
+          )}</strong>, quoting invoice <strong style="color:${EMAIL_PALETTE.ink};">${escapeHtml(
+            pay.invoiceNumber,
+          )}</strong>.
+        </p>
+      </div>
+    </td></tr>`
+    : "";
+
   const html = /* html */ `
 <!doctype html>
 <html lang="en">
@@ -604,7 +647,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
           ${summaryRow("Items subtotal", eur(input.itemsSubtotal, currency))}
           ${
             input.orderFee
-              ? summaryRow("Order costs", eur(input.orderFee, currency))
+              ? summaryRow("Custom costs", eur(input.orderFee, currency))
               : ""
           }
           ${summaryRow("Cart weight", input.cartWeightLabel)}
@@ -632,6 +675,7 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
            which strips background-image.) -->
       <div aria-hidden="true" style="height:10px;font-size:0;line-height:0;background-color:${BRAND_PURPLE};background-image:linear-gradient(45deg,#ffffff 50%,transparent 50%),linear-gradient(315deg,#ffffff 50%,transparent 50%);background-size:10px 10px;background-position:bottom left;background-repeat:repeat-x;">&nbsp;</div>
     </td></tr>
+    ${paymentDueBlock}
 
     <tr><td style="padding:24px 28px 4px;text-align:center;">
       <div style="font-size:15px;font-weight:700;color:${EMAIL_PALETTE.ink};margin-bottom:4px;">Need a hand?</div>
@@ -654,7 +698,9 @@ export function renderCustomerInvoice(input: CustomerInvoiceInput): {
 </html>`;
 
   return {
-    subject: `Your Better Flags order — ${input.reference}`,
+    subject: pay
+      ? `Your Better Flags invoice ${pay.invoiceNumber} — due ${pay.dueDateLabel}`
+      : `Your Better Flags order — ${input.reference}`,
     html,
   };
 }

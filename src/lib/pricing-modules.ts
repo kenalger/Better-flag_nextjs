@@ -89,7 +89,7 @@ export const PRICE_MODULES: Record<ModuleKey, ShapeSizeTable> = {
 export const STITCH_FEE_HEMPTEX = 0;
 
 /**
- * Flat "Order costs" fee — a fixed order-handling / setup charge that covers the
+ * Flat "Custom costs" fee — a fixed order-handling / setup charge that covers the
  * labour of kicking off production (print setup, admin, Intervlag coordination).
  * Applies ONCE PER ORDER whenever the cart contains ≥1 custom flag, regardless
  * of how many custom lines / designs / pieces it has; RTB-only orders pay

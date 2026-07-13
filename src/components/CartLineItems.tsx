@@ -392,6 +392,99 @@ function AccessoriesList({
   );
 }
 
+/** File extension (uppercase, no dot) from a filename, or "FILE". */
+function fileExtension(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? name.slice(dot + 1).toUpperCase() : "FILE";
+}
+
+const IMAGE_EXTENSIONS = new Set(["PNG", "JPG", "JPEG"]);
+
+/**
+ * Design-file attachment shown on a custom-flag cart line. The design is
+ * uploaded to public Storage at Add-to-Cart, so `design.url` is a real,
+ * fetchable URL. For raster formats (PNG/JPG/JPEG) we render an actual
+ * thumbnail preview; other formats (PDF/AI/EPS) fall back to an extension
+ * badge. Either way the file name stays visible and links to the file.
+ */
+function DesignAttachment({
+  design,
+  onDark,
+}: {
+  design: NonNullable<CustomCartItem["design"]>;
+  onDark?: boolean;
+}) {
+  const theme = rowTheme(onDark);
+  const ext = fileExtension(design.name);
+  const isImage = IMAGE_EXTENSIONS.has(ext);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        marginTop: 6,
+      }}
+    >
+      <a
+        href={design.url}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Open design file ${design.name}`}
+        style={{
+          width: 36,
+          height: 36,
+          background: "#fff",
+          border: theme.border,
+          borderRadius: 6,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          textDecoration: "none",
+        }}
+      >
+        {isImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={design.url}
+            alt={design.name}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        ) : (
+          <span
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              letterSpacing: 0.3,
+              color: theme.muted,
+            }}
+          >
+            {ext}
+          </span>
+        )}
+      </a>
+      <a
+        href={design.url}
+        target="_blank"
+        rel="noreferrer"
+        style={{
+          color: theme.link,
+          textDecoration: "none",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+        title={design.name}
+      >
+        {design.name}
+      </a>
+    </div>
+  );
+}
+
 export function CustomRow({
   item,
   onRemove,
@@ -484,16 +577,7 @@ export function CustomRow({
             />
           )}
           {item.design && (
-            <div style={{ marginTop: 4 }}>
-              <a
-                href={item.design.url}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: theme.link, textDecoration: "none" }}
-              >
-                📎 {item.design.name}
-              </a>
-            </div>
+            <DesignAttachment design={item.design} onDark={onDark} />
           )}
         </div>
       </div>

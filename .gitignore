@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local-only tooling / draft skills (not for GitHub)
+.mcp.json
+skills/banner.md
+skills/beach.md
+skills/mast.md
