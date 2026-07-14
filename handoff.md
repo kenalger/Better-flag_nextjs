@@ -51,6 +51,11 @@ via Next.js server components.
   collection into Supabase
 - `npm run supabase:types` — regenerates `src/lib/supabase/types.ts` against
   the live Supabase project (`psjhorqfducctgsfhmbg`)
+- One-off maintenance script (run manually with `npx tsx`, not in
+  `package.json`): `scripts/convert-fonts.ts` (TTF→woff2 for the self-hosted
+  Spacegrotesk faces) and `scripts/optimize-images.ts` (sharp, near-lossless
+  in-place recompression of `public/images` — 24 MB → 11 MB; see the §10
+  2026-07-09 images note).
 
 ### Running migrations
 
@@ -96,6 +101,23 @@ up if you're authoring migrations regularly.
   (restart `npm run dev` after adding).
 - `NEXT_PUBLIC_SITE_URL` — used to build Stripe success/cancel URLs
 - `WEBFLOW_API_TOKEN`, `WEBFLOW_SITE_ID` — sync script only
+- `PRODUCTION_EMAIL` — **optional** catch-all fallback for the production Job
+  Order email. **No longer has a hardcoded default** (the old
+  `okapokafernado@gmail.com` catch-all was removed 2026-07-08). If neither a
+  route address nor `PRODUCTION_EMAIL` is set, the Job Order send is **skipped
+  and logged** — never sent to a stale personal inbox.
+- **Route-driven production recipients (2026-07-08)** — the Job Order email TO
+  address is resolved per fulfillment route (see §10 #14). Each route address is
+  **required for that route to email** — set them before going live, or paid R4
+  orders won't reach Intervlag, etc.:
+  - `HEMPTEX_NL_EMAIL` — R1 Hemptex NL partner (PDF Job Order)
+  - `INTERVLAG_ORDER_EMAIL` — R4 CiCLO NL Express / Intervlag (Job Order PDF +
+    attached order XML file)
+  - `CICLO_CN_EMAIL` — R5 CiCLO China partner (PDF Job Order)
+  Each falls back to `PRODUCTION_EMAIL` if its own key is unset; if BOTH are
+  unset the send is skipped (logged). These live in `.env.local` (local) /
+  `.env` (deploy). Restart the dev server after adding (env is read at
+  startup). R2 (Hemptex India) and R3 (Fahnen Gaertner) are NOT wired.
 
 Missing Supabase env → list endpoints return empty arrays via
 `SupabaseNotConfiguredError`; missing `STRIPE_SECRET_KEY` → first checkout
@@ -189,7 +211,14 @@ There is no on-site payment form — Stripe handles the card capture.
 
 - Loads Webflow CSS (`/css/normalize.css`, `/css/webflow.css`,
   `/css/better-flags.webflow.css`)
-- Injects WebFont loader (Montserrat, Inter, Manrope) via inline `Script`
+- Fonts (see §10 for the 2026-07-09 rework):
+  - Primary `Spacegrotesk` is **self-hosted woff2** from `/public/fonts/`
+    (referenced by the `@font-face` blocks in `better-flags.webflow.css`, with
+    the old Webflow-CDN `.ttf` kept only as a fallback `src`).
+  - `Manrope` + `Montserrat` load via a single non-blocking Google Fonts CSS2
+    `<link>` (`display=swap`). The old render-blocking `WebFont.load` JS and
+    the unused **Inter** family were removed.
+  - `SpaceGrotesk-Regular.woff2` is `<link rel="preload">`ed for first paint.
 - Loads jQuery + Webflow's `webflow.js` (IX2 runtime) so Webflow-authored
   scroll/fade interactions still play
 - Loads Swiper for carousels
@@ -528,7 +557,12 @@ The configurator runs in this order:
    Hemptex hides this step and the QuoteWidget locks delivery to
    `{ id: "standard", name: "3 Weeks – Hemptex NL Production", price: 0 }`
    so downstream Intervlag routing still works.
-4. **Select Size** — DB-driven (`flag.sizes`)
+4. **Select Size** — DB-driven (`flag.sizes`) for beach flags; code-driven
+   (`rect.sizes`) for rect flags. For rect flags the step is **route-gated**:
+   `Configurator.tsx` `syncSizes(route)` hides any size the resolved production
+   route can't fulfil (via `rect.sizesFor(route)`) and deselects a now-invalid
+   size. E.g. the Mast Flags India route (`hemptex-overseas`) shows only 100×150
+   & 150×225 of the 6 sizes; every size stays visible until a route is picked.
 5. **Quantity & Pricing** — DB tiers rewritten live by
    `syncPrices()` (see §6.1). Preset tiers + the Custom Quantity card are one
    mutually-exclusive group (`bindSingleSelect(..., groupRoot=true)`); the
@@ -1077,15 +1111,63 @@ browser.
     on `/checkout` today is "Billing address same as shipping". When
     built, both must be server-validated and gate the Place Order /
     Request Shipping Quote button.
-14. **Job Order email recipient is single-routed.**
-    `okapokafernado@gmail.com` receives every Job Order regardless of
-    production module. PDF references a Hemptex partner address
-    (Dokkumervlaggencentrale) and the CiCLO China + CiCLO NL routes
-    would normally go elsewhere. The route LABEL on the email is
-    already module-aware via `productionRouteLabel()` in
-    `src/app/api/stripe/webhook/route.ts`, but the TO address is a
-    constant. Split when the additional recipient addresses are
-    supplied by the owner.
+14. **Job Order email recipient is now route-driven (2026-07-08 — CLOSED).**
+    Recipients are resolved per fulfillment route instead of the single
+    `PRODUCTION_EMAIL` constant. New module `src/lib/fulfillment-routes.ts`
+    defines `Route = "R1" | "R4" | "R5"`, `resolveRoute({material, deliveryId})`
+    (a thin wrapper over the existing `resolveModule()` route resolver:
+    hemptexNl→R1, interflagNl→R4, china→R5), and a per-route `ROUTE_CONFIG`
+    record carrying `label` (reuses the exact old module label strings, so
+    nothing user-visible changed), `recipientEnvKey`, `outputType`, `attachXml`,
+    and route-specific `notes`. `routeRecipient()` reads the route's env key and
+    falls back to the optional `PRODUCTION_EMAIL`. **The hardcoded
+    `okapokafernado@gmail.com` catch-all was REMOVED (2026-07-08 owner request)**
+    — the real production-company addresses are being attached via the route env
+    vars. `routeRecipient()` now returns `string | null`; when nothing is
+    configured for a route, `sendJobOrderEmail()` logs and SKIPS the send rather
+    than emailing a stale inbox. **Owner action: set the three route env vars
+    (below) before go-live**, or paid orders on that route will not email.
+    - **R1 Hemptex NL** → `HEMPTEX_NL_EMAIL`, PDF Job Order, note: 140GSM hemp
+      material constraint (unchanged).
+    - **R4 CiCLO NL Express / Intervlag** → `INTERVLAG_ORDER_EMAIL`, PDF Job
+      Order **plus the Intervlag order XML attached as `Intervlag-<ref>.xml`
+      (`application/xml`)**. The webhook now builds the XML per line FIRST (still
+      upserting `intervlag_orders.xml_content` as the audit trail), then threads
+      the built XML strings into `sendJobOrderEmail(reference, customs, customer,
+      xmlAttachments)`. The route config gates the attachment: only R4 attaches,
+      R1/R5 ignore any passed XML. The client invoice PDF is unchanged.
+    - **R5 CiCLO China** → `CICLO_CN_EMAIL`, PDF Job Order, note: single-sided
+      mirror print. (No margin/cost-price logic — that was R3, out of scope.)
+    Fallback semantics preserved: an unresolved selection routes to R5 (China /
+    default) so a dispatch is never skipped. `productionRouteLabel()` was removed
+    and the Job Order now resolves the route via `resolveRouteForItem()` →
+    `resolveRoute()` off the cart's `selections.material.id` +
+    `selections.delivery.id`. Best-effort email semantics unchanged: a failed
+    Job Order email logs but never blocks the paid update or the Intervlag DB
+    upsert. R2 (Hemptex India) and R3 (Fahnen Gaertner) remain OUT of scope.
+    **Intervlag XML quantity fix (2026-07-08):** `buildIntervlagXml()`'s
+    `<quantity_production_items>` (4B field #2 = TOTAL PIECES) was previously
+    computed as `sum + 1` per item (i.e. the count of `<item>` blocks). It now
+    sums each item's new `quantity` field. `IntervlagOrderItem` gained a required
+    `quantity`; the webhook + `/api/quote` callers pass
+    `selections.pricing.quantity ?? item.quantity`.
+    **Company name now threaded from the order (2026-07-08):** the XML
+    `<companyname>` and the Job Order Ship-To "Company" row were hardcoded
+    `undefined`/`null` in the webhook even though checkout stores
+    `stripe_orders.company_name` for business orders. `fulfilOrder` /
+    `markInvoicePaid` now select `company_name` and pass it through
+    `dispatchCustomLines` → `dispatchCustomToIntervlag` (into the XML address +
+    the `intervlag_orders.customer_company` audit column) and into
+    `sendJobOrderEmail`'s customer. Data-source audit conclusion: all
+    order-specific fields on the PDF + XML now derive from the customer's order
+    (contact/address/email/phone from the Stripe session, SKU/qty/finishing/
+    design from the cart line, company from the order row). The remaining
+    constants are legitimately NON-customer data: the Better Flags sender
+    identity in the PDF footer/masthead, `packagingType=NEUTRAL` and
+    `brandtag=yes` (both spec 4B defaults), and `shippingTerms=DDU`. NOTE the one
+    structural limitation: Stripe returns a single-line street, so
+    `<streetname>` carries the full "street + number" and `<housenumber>` is left
+    empty (no data lost — it's all in `<streetname>`).
     **Job Order Ship-To now comes from checkout (2026-06-22).** The
     "Shipping & Contact Info" block on the Job Order (email + PDF) was a
     hardcoded `SHIP_TO` constant (Production Partner / Better Flags /
@@ -1302,6 +1384,221 @@ Webhook
 
 ---
 
+_2026-07-13 (Pay-by-invoice email now uses the rich receipt template — BEHAVIOUR
+CHANGE) — Choosing **"Pay by invoice — due in 14 days"** at checkout previously
+sent a plain minimal email via `sendInvoiceEmail()` (`invoice-issue.ts`). It now
+sends the **same branded email as the paid-order receipt** (`renderCustomerInvoice`
+— logo, per-line thumbnails/SKUs, purple Order Summary panel), adapted for an
+unpaid invoice. Files:
+- `src/lib/email-templates.ts` — new optional `invoicePayment?: { invoiceNumber;
+  amountDue; dueDateLabel; payLink?; iban } | null` on `CustomerInvoiceInput`.
+  When set, `renderCustomerInvoice` renders a **"Payment due" callout** (amount
+  due, "payable by … (14 days)", accent **Pay online** button when `payLink` set,
+  IBAN + "quoting invoice INV-…") after the purple panel, and the **subject**
+  becomes `Your Better Flags invoice {INV} — due {date}` (unchanged
+  `Your Better Flags order — {ref}` when absent). Purely additive — paid receipt
+  identical when the field is null.
+- `src/lib/customer-invoice.ts` — `sendCustomerInvoiceEmail` accepts + threads
+  `invoicePayment`. **`buildInvoiceLines` hardened**: now whitelists only `rtb`/
+  `custom` lines (was: skip `order_fee` only), so the full `invoiceItems` snapshot
+  — which carries the `ship_to` pseudo-line the Moneybird PDF's TO block needs —
+  can feed BOTH the HTML line list and the PDF without rendering pseudo-lines as
+  bogus rows. Money math unchanged.
+- `src/app/api/checkout/route.ts` — pay-by-invoice branch now calls
+  `sendCustomerInvoiceEmail(...)` instead of `sendInvoiceEmail(...)`, passing the
+  snapshot, `totalCents: grandTotalCents`, a built `shipTo` string, the in-scope
+  shipping/zone/weight values (all computed before the branch — no new math),
+  `invoice: { number, paymentState: { kind: "due", … } }` (same Moneybird PDF
+  attached in due state as before), and the new `invoicePayment`. Wrapped in
+  try/catch (best-effort send). `sendInvoiceEmail` import removed here.
+- **`invoice-issue.ts` / `sendInvoiceEmail` left intact** — still used by the
+  Stripe webhook (`stripe/webhook/route.ts`) and quote-accept
+  (`quote/[ref]/accept/route.ts`). Pre-existing "excl. VAT" label mismatch (§19)
+  left as-is. `tsc --noEmit` clean._
+
+---
+
+_2026-07-13 (Cart design attachment now shows a real image thumbnail — UI ONLY)
+— In the cart drawer + checkout Order Summary panel, an uploaded design file used
+to render as `📎 {name}`; it now shows a **real `<img>` thumbnail** for image
+formats and an extension badge for the rest. Data flow (confirmed): on Add to
+Cart, `QuoteWidget.tsx` POSTs the file to `/api/upload-design` → uploaded to the
+**public `design-uploads` Supabase Storage bucket** → returns `{ url, name }`,
+which is what the cart line persists as `design` (plain serializable object with a
+real public URL) in localStorage `bf-cart-v1` (`src/lib/cart.ts`). Because a
+fetchable URL already survives into the cart, **no plumbing/serialization change
+was needed**. Change is isolated to `src/components/CartLineItems.tsx`: replaced
+the inline paperclip link with a `<DesignAttachment>` component (+ `fileExtension`
+helper and an `IMAGE_EXTENSIONS` set = PNG/JPG/JPEG). Image types → 36×36 `<img>`
+(`objectFit: cover`, `borderRadius: 6`, bordered white box, matching the
+`AccessoriesList` thumbnail); PDF/AI/EPS → uppercase extension badge in the same
+box. File name still renders as a link to `design.url` (ellipsis + `title`).
+"Is image" is keyed off the filename extension (cart line carries no MIME type).
+Respects the existing dark/light `rowTheme`. Bucket visibility unchanged (already
+public via the upload route). `tsc --noEmit` clean._
+
+---
+
+_2026-07-13 (Design-upload file preview in the Order Summary modal — UI ONLY) —
+The custom-flags "Order Summary" modal's **"Upload Your Design (optional)"**
+dropzone now shows a **preview of the selected file** so the user can confirm
+what they attached. In `src/app/custom-flags/[slug]/QuoteWidget.tsx`:
+- New `designPreviewUrl` state + a `useEffect` keyed on `designFile` that
+  `URL.createObjectURL`s **image MIME types only** and revokes it on cleanup
+  (file change/unmount) — no object-URL leaks. A memoized `designExtension`
+  drives the badge label.
+- Preview row (below the dropzone, shown when `designFile` is set): **file name**
+  (truncated, `title` tooltip; color `#111` — fixed from an unreadable white
+  `#fff` that was only visible when highlighted) + a **50×50 thumbnail** — a live `<img>` for
+  PNG/JPG/JPEG, or a white badge with the extension text (e.g. "PDF") for
+  PDF/AI/EPS which can't be inlined. Styling mirrors the accessory
+  `accessories-image-selected` thumbnail (50×50, white bg, `borderRadius: 6`,
+  `objectFit: contain`; brand purple `#5757db` badge text).
+- The upload label reads **"Change file"** once a file is present (re-select
+  replaces + swaps preview, old URL revoked); a circular "×" button clears
+  `designFile`.
+- **Unchanged:** the upload handler, the accepted-format list
+  (`.pdf,.ai,.eps,.png,.jpg,.jpeg`), and all checkout/upload logic — this is
+  additive preview UI on top of existing state. `tsc --noEmit` clean._
+
+---
+
+_2026-07-13 (Fee label renamed "Order costs" → "Custom costs" — DISPLAY ONLY) —
+The customer-visible flat-fee label is now **"Custom costs"** (was "Order
+costs") everywhere it appears: the checkout summary row
+(`src/app/checkout/page.tsx`), the PayMongo/Stripe line item
+(`src/app/api/checkout/route.ts`), the customer invoice PDF
+(`src/lib/customer-invoice-pdf.ts`), the HTML email
+(`src/lib/email-templates.ts`), and the B2B quotation/invoice line description
+(`src/lib/quotation.ts`). **No code identifiers changed** — `orderFee`,
+`ORDER_FEE_CENTS`, `totals.orderFee`, the `order_fee` pseudo-line kind, and the
+`order_fee_cents` PaymentIntent metadata all keep their names. Related doc
+comments were updated to say "Custom costs". `tsc --noEmit` clean. Older entries
+below still say "Order costs" — that's the historical label, unchanged._
+
+---
+
+_2026-07-10 (Full pricing audit — all 3 custom products vs. spec sheets — NO
+CODE CHANGES) — Owner asked us to confirm the live configurator matches the
+official pricing docs. We ran an automated cell-by-cell diff of each spec md
+against its price module, then simulated the exact per-piece price the customer
+would see for every (material × route × size × qty) combination and cross-checked
+the live pages. **Result: every price, size, SKU, weight, and accessory matches
+the spec exactly — zero discrepancies; no corrections needed.**
+- **Mast Flags** — `skills/mast.md` vs `src/lib/mast-pricing.ts`: 4 routes, all
+  tiers/sizes/weights/SKUs match. All 3 spec files (`mast.md`, `mast-flags.md`,
+  `mastflag.md`) carry identical tables.
+- **Beach Flags** — `skills/beach.md` vs `src/lib/pricing-modules.ts`: 3 modules
+  × 2 shapes × 3 sizes × 6 tiers (108 cells), plus SKUs, flag dimensions (incl.
+  the China-vs-NL feather/square differences), and all 11 Module-4 accessories —
+  all match. Live accessory cards render the correct Module-4 prices.
+- **Vertical Banners** — `skills/banner.md` vs `src/lib/vertical-pricing.ts`:
+  3 modules (6/7/8) × 2 sizes × 6 tiers, SKUs, and China weights all match.
+- **Flagged for a future owner decision (NOT a bug, pre-existing):** Beach Flags
+  Base Configuration hardware uses one fixed NL price set (Frame €24.95 / Full
+  Set €38.95) for all routes, whereas the source PDF's `HARDWARE_ADDONS` defines
+  distinct China pricing (Frame €22.95 + Bag €8.50, multi-select). This is the
+  already-documented deferred gap (§10.7 + the 2026-06-22 changelog); `beach.md`
+  itself has no hardware table, so it's not a `beach.md` mismatch._
+
+---
+
+_2026-07-10 (Rect-flag Size step now route-gated — BUGFIX) — **Selecting a
+production/delivery route now hides the sizes that route can't fulfil.** Symptom
+reported: picking the Mast Flags India route (`hemptex-overseas`) + a size such
+as 20×30/30×45/60×90/200×300 showed no price and left the quantity tiers
+unclickable — because that overseas Hemptex route is priced for only **100×150 &
+150×225** (`skills/mast.md` §4). The Size step (`page.tsx`) still rendered all 6
+mast sizes unconditionally, so an unsupported size yielded `tierPrice → null`
+(disabled, price "—"). Fix is generic + data-driven, no slug logic:
+- **`src/lib/rect-flags.ts`** — new `RectConfig.sizesFor(route): string[]`
+  accessor (backed by `Object.keys(MAST_SKUS[route])` / `VERTICAL_SKUS[route]`,
+  which already encode exactly the sizes each route carries).
+- **`Configurator.tsx`** — new `syncSizes(route)` (mirrors the existing
+  `syncFinishing()` gate): hides `.spec-option` cards whose `data-fc-id` isn't in
+  `rect.sizesFor(route)` and deselects a now-invalid size. Runs inside
+  `syncPrices()` **before** the price computation so an invalidated size falls
+  back to "—" instead of stranding an unpriced selection. Every size stays shown
+  until a route resolves.
+Matches `skills/mast.md` exactly: routes 1–3 (CiCLO NL/China, Hemptex NL) carry
+all 6 sizes; route 4 (Hemptex India) carries only 100×150 & 150×225. Vertical
+Banner routes all carry both sizes → nothing hidden. `tsc`/eslint clean; dev
+server compiled the island; live page still renders all 6 size cards server-side
+(JS hides the unsupported ones after route selection)._
+
+---
+
+_2026-07-10 (Mast Flags Hemptex "Option B" route relabeled Portugal → India —
+OWNER DECISION) — The 4th Mast Flags production route (`hemptex-overseas`,
+`src/lib/mast-pricing.ts` `MAST_ROUTE_META`) is now labeled **"6–8 Weeks · India
+Production (MOQ 100)"** (`leadLabel: "6–8 weeks"`, `leadDays: 56`), NOT Portugal.
+Background: `skills/mast.md` is self-contradictory — its price table titles this
+route **"Hemptex® India (6–8 weeks)"** (SKU prefix `HEM-IN`) while its
+configurator-flow text said **"Portugal (2 months, MOQ 100)"**. The code
+previously used the Portugal label; **the owner chose India** (matches the price
+table + the `HEM-IN` = Hemptex-India SKU family, so it's now internally
+consistent). **Do NOT flip this back to Portugal** based on the configurator-flow
+line in `mast.md`. Display-only change (label/leadLabel/leadDays); no prices,
+sizes, weights, SKUs, tiers, route id, or `deliveryId` touched. `tsc`/eslint
+clean; verified on the live page (4th delivery card reads India, 0 "Portugal"
+strings). Unrelated `PT` country data in `shipping-zones.ts` / `eu-vat-rates.ts`
+left as-is._
+
+---
+
+_2026-07-08 (Route-aware custom-flag production fulfillment — SHIPPED) —
+**Paid custom orders now route to the correct production partner automatically,
+each with the right output format and recipient, replacing the single shared
+inbox.** Full detail in §10 #14 (CLOSED); summary of this session's changes:
+- **New `src/lib/fulfillment-routes.ts`** — `Route = "R1" | "R4" | "R5"`,
+  `resolveRoute({material, deliveryId})` (thin wrapper over `resolveModule()`:
+  hemptexNl→R1, interflagNl→R4, china→R5), `ROUTE_CONFIG` (label, recipientEnvKey,
+  outputType, attachXml, route-specific notes), and `routeRecipient()`.
+- **Route-driven recipient** — `job-order.ts` resolves the TO address per route
+  via `resolveRouteForItem()` → `resolveRoute()` off the cart's
+  `selections.material.id` + `selections.delivery.id`. `productionRouteLabel()`
+  removed (labels now come from the route config, byte-identical).
+- **Hardcoded `okapokafernado@gmail.com` fallback REMOVED (owner request)** —
+  `routeRecipient()` returns `string | null`; each route reads its own env key
+  (`HEMPTEX_NL_EMAIL` / `INTERVLAG_ORDER_EMAIL` / `CICLO_CN_EMAIL`) falling back
+  only to the optional `PRODUCTION_EMAIL`. If nothing is configured for a route,
+  `sendJobOrderEmail()` LOGS and SKIPS — never emails a stale inbox. **Owner
+  action to go live: set the three route env vars** (see env-vars section).
+- **R4 XML now emailed** — the Intervlag order XML is attached to the production
+  email as `Intervlag-<ref>.xml` (`application/xml`). The webhook
+  (`dispatchCustomLines`) builds the XML per line FIRST — still upserting
+  `intervlag_orders.xml_content` as the audit trail — then threads the built XML
+  strings into `sendJobOrderEmail(reference, customs, customer, xmlAttachments)`.
+  Only R4 attaches; R1/R5 keep just the Job Order PDF.
+- **Bug fix — XML total pieces** — `buildIntervlagXml()`'s
+  `<quantity_production_items>` was `sum + 1` (count of `<item>` blocks); now sums
+  each item's new `quantity`. `IntervlagOrderItem` gained a required `quantity`;
+  webhook + `/api/quote` callers pass `selections.pricing.quantity ?? quantity`.
+- **Bug fix — company name dropped** — the XML `<companyname>` and Job Order
+  Ship-To "Company" were hardcoded `undefined`/`null` despite checkout storing
+  `stripe_orders.company_name`. `fulfilOrder` / `markInvoicePaid` now select and
+  thread it through the dispatch chain (into the XML address, the
+  `intervlag_orders.customer_company` audit column, and the Job Order email).
+- **Route-specific notes** — R5 gets a single-sided mirror-print note; R1 keeps
+  its Hemptex material-constraint note. No margin/cost-price logic (that was R3).
+- **Data-source audit** — confirmed every order-specific field on the PDF + XML
+  now derives from the customer's order. Remaining constants are legitimately
+  NON-customer data (Better Flags sender identity in the PDF footer/masthead, and
+  the spec-4B defaults `packagingType=NEUTRAL` / `brandtag=yes` / `shippingTerms=
+  DDU`). Known structural limitation: Stripe returns a single-line street, so
+  `<streetname>` carries "street + number" and `<housenumber>` is left empty (no
+  data lost). Verified end-to-end: a live sample R4 email (cover + PDF + XML
+  attachment) delivered via SendGrid (real message id returned).
+- Scope guard: R2 (Hemptex India) and R3 (Fahnen Gaertner) intentionally NOT
+  built. Configurator UI, Drive, CRM, and any live API push untouched.
+- Files: new `src/lib/fulfillment-routes.ts`; edited `src/lib/job-order.ts`,
+  `src/lib/intervlag-xml.ts`, `src/lib/email-templates.ts`,
+  `src/app/api/stripe/webhook/route.ts`, `src/app/api/quote/route.ts`; docs
+  `handoff.md` (§10 #14 + env-vars) and `skills/jobOrderEmail.md`. `tsc --noEmit`
+  clean; ESLint clean on all touched files._
+
+---
+
 _2026-07-06 (Two locally-authored Resource articles + a `sort_priority` pin
 column) — Mirrored two live Webflow articles into the app's DB-backed Resources
 CMS, self-hosting their hero images so they don't depend on the Webflow CDN:
@@ -1510,6 +1807,75 @@ entirely.
   is auto-replaced by real cards once accessories are linked — no code change
   needed. Beach-flag branch untouched (still skips the step when empty via
   `all.length === 0`)._
+
+---
+
+_2026-07-09 (Performance, motion & form-UX optimization — 5 phases, no
+transaction-logic changes) — **A pure optimization + UX pass. Server payment
+logic (`/api/checkout`, `/api/stripe/webhook`) was deliberately NOT touched.**_
+
+- **Fonts / render-blocking head (`src/app/layout.tsx`,
+  `public/css/better-flags.webflow.css`, `public/fonts/`, `scripts/convert-fonts.ts`)**
+  — Removed the render-blocking `WebFont.load` JS loader (was pulling all 18
+  Montserrat weights + Inter + Manrope `beforeInteractive`). Now: the primary
+  `Spacegrotesk` is **self-hosted woff2** (converted from the local `.ttf` with
+  `ttf2woff2`, ~62% smaller; the Webflow-CDN `.ttf` is kept as a fallback `src`
+  in each `@font-face`, all with `font-display: swap`). `Manrope` + `Montserrat`
+  load via one non-blocking Google Fonts **CSS2** `<link>` (`display=swap`);
+  **Inter dropped** (verified unused). `SpaceGrotesk-Regular.woff2` is preloaded.
+  Family names stayed literal → zero CSS churn. Swiper/jQuery/webflow.js
+  untouched. See §3 "Global UI shell → Fonts".
+- **Images (`next.config.ts`, hero `<img>`s)** — `next.config.ts` `images` now
+  sets `formats:["image/avif","image/webp"]`, `deviceSizes`/`imageSizes`, and
+  `minimumCacheTTL: 2678400`, so `next/image` serves modern formats at
+  request-time. LCP heroes migrated to `next/image` with `priority` + `quality={90}`:
+  homepage hero (`fill`), product `.buy_img-banner`. The custom-flag hero is a
+  **Configurator-swapped CSS background** (gallery clicks rewrite
+  `background-image` — see §6 configurator), so it was left as a background and
+  given a high-priority `<link rel="preload" as="image">` instead of `next/image`.
+  Remaining below-the-fold `<img>` in the three pages + `Footer.tsx` +
+  `ready-to-buy` got `decoding="async"` alongside existing `loading="lazy"`.
+  **NOT** a full 215-tag migration by design.
+  - **In-place near-lossless recompression APPLIED (owner sign-off 2026-07-09):**
+    `scripts/optimize-images.ts` (sharp) recompressed `public/images`
+    **24 MB → 11 MB** in place — 36 files, same filenames + pixel dimensions.
+    Settings: PNG → high-quality palette quantization (`quality:90, effort:10,
+    compressionLevel:9`), JPEG → `mozjpeg quality:82`; files < 150 KB skipped and
+    a result is only kept if it's smaller than the original. This benefits ALL
+    the non-migrated raw `<img>` tags, not just the `next/image` heroes.
+    Reversible: originals are in git (`git checkout -- public/images`). Re-run
+    with `npx tsx scripts/optimize-images.ts`. (NB: a background agent twice
+    reverted this pass unprompted and once mislabeled the revert as an "owner
+    decision" — the owner's actual decision is to KEEP the recompression.)
+- **Motion (`src/app/globals.css`, `src/components/WebflowInit.tsx`)** — Added a
+  global `@media (prefers-reduced-motion: reduce)` reset that neutralizes our
+  transitions/keyframes + Webflow IX2 for users who opt out. Hover + FAQ
+  listeners now attach `{ passive: true }`; the counter animation is gated on
+  reduced-motion (jumps to the final value instead of counting up).
+- **Form UX — checkout (`src/app/checkout/page.tsx`, client-only)** — The submit
+  button was a silently-disabled dead button when `canSubmit` was false. Now it
+  stays clickable and renders a live **"To place your order:" outstanding-
+  requirements checklist** above it (only unmet items; each clears as completed),
+  and a submit attempt sets `showErrors` to highlight the specific missing
+  required fields (email, shipping fullName/street/city/zip, business
+  companyName) with an error border + inline helper text. Added a `touched` map
+  so errors also surface on blur. `Field` gained an optional `error?` prop.
+  Pricing/totals/payload shape unchanged.
+- **Form UX — QuoteWidget (`src/app/custom-flags/[slug]/QuoteWidget.tsx`)** —
+  Added `role="alert"` + `aria-live="polite"` to both `submitMessage` containers
+  (screen-reader announce); verified the message clears on successful add-to-cart.
+- **Light scaling (`src/app/api/upload-design/route.ts`)** — `ensureBucket` was
+  calling `listBuckets()` on **every** upload; now guarded by a module-level
+  `bucketEnsured` flag so the check runs at most once per server process.
+  try/catch + upload/validation behavior unchanged.
+- **Tooling** — new devDeps `ttf2woff2` + `sharp`; new one-off scripts
+  `scripts/convert-fonts.ts` (output `public/fonts/*.woff2`) and
+  `scripts/optimize-images.ts` (recompressed `public/images` in place). Both
+  outputs are committed.
+- **Verification** — `npx tsc --noEmit` clean; `npm run build` succeeds;
+  `npm run lint` introduced **zero** new errors/warnings (the 37 pre-existing
+  errors are all in the minified vendor `public/js/webflow.js` plus one
+  long-standing `<a href="/">` in QuoteWidget)._
 
 ---
 
@@ -2702,7 +3068,8 @@ new partial status below). Full design captured in
   the Intervlag dispatch loop. Try/catch isolated — send failure logs
   but never blocks the paid update or the XML dispatch. Single
   recipient `okapokafernado@gmail.com` for now (plays Hemptex + China
-  both per owner).
+  both per owner). **[SUPERSEDED 2026-07-08 — recipient is now route-driven and
+  the hardcoded gmail was removed; see §10 #14.]**
 - **New** `src/app/api/admin/quote/route.ts` — POST
   `{ reference, shippingCents, adminToken? }`. Guarded by
   `ADMIN_API_TOKEN` env var; open when unset (dev). Validates row is in
@@ -2741,7 +3108,8 @@ now uses `@sendgrid/mail` — `sendEmail()` contract (`{ ok, id }`) is unchanged
 so the three call sites (stripe webhook Job Order, checkout request-quote,
 admin quote) are untouched. Returned `id` comes from the `x-message-id` response
 header. Production recipient for the Job Order is `PRODUCTION_EMAIL` env
-(defaults to `okapokafernado@gmail.com`).
+(defaults to `okapokafernado@gmail.com`). **[SUPERSEDED 2026-07-08 — recipient
+is route-driven; hardcoded gmail default removed; see §10 #14.]**
 
 **Job Order builder extracted to `src/lib/job-order.ts`** (2026-06-17). The
 `sendJobOrderEmail(reference, customItems)` fn + `StoredCustomItem`/`isCustomItem`
@@ -2838,6 +3206,8 @@ Order email is sent when ALL of the following hold:
      so a missing key looks like success in the return value but produces no
      email. Check the terminal for `[email] SENDGRID_API_KEY not set`.
   Recipient is `PRODUCTION_EMAIL` (defaults to `okapokafernado@gmail.com`).
+  **[SUPERSEDED 2026-07-08 — recipient is route-driven; hardcoded gmail default
+  removed; see §10 #14.]**
   Verified working end-to-end 2026-06-17 (dev fallback + SendGrid, real send
   accepted with an `x-message-id`). Common false alarms: dev server serving
   stale modules after an edit (restart `npm run dev`), RTB-only test cart, or
@@ -2874,10 +3244,12 @@ GOTCHA that bit us: `.env.local` is only read at server startup — after adding
 - Zone 3 / 1–2 kg rate sanity check — code currently has €23.95 (from
   PDF I read). Owner pasted €25.95 in one message; reopen
   `src/lib/shipping-rates.ts` if the higher value is correct.
-- Per-production-route recipient split (Hemptex partner address vs
-  CiCLO China vs CiCLO NL Interflag) — currently `okapokafernado@gmail.com`
-  catches all. The route LABEL on the email is already module-aware via
-  `productionRouteLabel()`, but the TO address isn't.
+- ~~Per-production-route recipient split (Hemptex partner address vs
+  CiCLO China vs CiCLO NL Interflag)~~ **DONE 2026-07-08** — recipients are now
+  route-driven via `src/lib/fulfillment-routes.ts` (`HEMPTEX_NL_EMAIL` /
+  `INTERVLAG_ORDER_EMAIL` / `CICLO_CN_EMAIL`, each falling back to
+  `PRODUCTION_EMAIL`). Owner action remaining: paste the real partner addresses
+  into those env vars. See §10 #14.
 - Hemptex routing expansion (NL 4 weeks vs Portugal 2 months MOQ 100):
   owner mentioned this update during the Job Order PR but explicitly
   scoped it out. Configurator still locks Hemptex to a single 3-week
